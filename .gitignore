@@ -66,3 +66,6 @@ posture-runs/
 
 # benchmark runner output (one dir per run)
 benchmark-results/
+
+# local architecture reference (personal, not part of the project)
+ARTEX-REFERENCE.html
