@@ -28,9 +28,11 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useHiddenSidebarItems } from "@/hooks/use-hidden-sidebar-items";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { setVisibleInterval } from "@/lib/polling";
+import { filterSidebarGroups } from "@/lib/sidebar-visibility";
 import { cn } from "@/lib/utils";
 import type {
   NavBadge,
@@ -113,9 +115,13 @@ export function NavMain({ items }: NavMainProps) {
     return item.subItems.some((sub) => path.startsWith(sub.url));
   };
 
+  // Entries the user hid under System Settings → Sidebar items.
+  const hiddenItems = useHiddenSidebarItems();
+  const visibleGroups = React.useMemo(() => filterSidebarGroups(items, hiddenItems), [items, hiddenItems]);
+
   return (
     <>
-      {items.map((group) => (
+      {visibleGroups.map((group) => (
         <SidebarGroup key={group.id}>
           {group.label && (
             <SidebarGroupLabel className="group-data-[collapsible=icon]:pointer-events-none">

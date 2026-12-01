@@ -17,6 +17,7 @@ import { CHAT_SEND_MODE_OPTIONS, type ChatSendMode, setChatSendMode, useChatSend
 import type { Settings } from "@/lib/types";
 
 import { NoiseProfileCard } from "./noise-profile-card";
+import { SidebarItemsCard } from "./sidebar-items-card";
 
 // Renders a translated string, turning <b>…</b> and <code>…</code> spans into elements, so a sentence with emphasis stays one key.
 function rich(s: string): React.ReactNode[] {
@@ -303,12 +304,11 @@ export default function SystemSettingsPage() {
         <p className="text-muted-foreground text-sm">{t("Global runtime switches")}</p>
       </div>
 
-      {/* Multi-column instead of grid: the web search card is several times taller than the others and
-          its height varies with the selected backend (brave/tavily key inputs are conditional). A grid
-          would stretch the row to the tallest card and leave blank space beside the others, while columns
-          balance-fill by content height. Card spacing uses mb rather than gap — in a multi-column layout
-          column-gap only covers the gaps between columns; row spacing must come from the children. */}
-      <div className="columns-1 gap-4 md:gap-6 lg:columns-2">
+      {/* One card per row. This stays a (single) column container instead of a flex/grid stack on
+          purpose: every card carries its own bottom margin, so a card added later with the same
+          classes still spaces correctly. Do not re-add lg:columns-2 — the web search card is several
+          times taller than the others, so two columns left uneven, hard-to-scan rows. */}
+      <div className="columns-1">
         <Card className="mb-4 break-inside-avoid md:mb-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -861,6 +861,8 @@ export default function SystemSettingsPage() {
             </Select>
           </CardContent>
         </Card>
+
+        <SidebarItemsCard />
       </div>
     </div>
   );

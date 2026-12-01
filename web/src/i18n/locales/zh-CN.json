@@ -2792,5 +2792,10 @@
   "The shared browser starts when an agent first uses a browser tool. Start it now to sign in to the target before a task runs.": "共享浏览器会在智能体首次使用浏览器工具时启动。现在启动它，可在任务运行前先登录目标。",
   "Start browser": "启动浏览器",
   "Click and type in the view. Agent browser tools are paused until you press Hand back.": "在视图中点击和输入。在您点击“交还”之前，智能体的浏览器工具会暂停。",
-  "Clicking or typing in the view takes control from the agent.": "在视图中点击或输入会从智能体手中接管控制。"
+  "Clicking or typing in the view takes control from the agent.": "在视图中点击或输入会从智能体手中接管控制。",
+  "Sidebar items": "侧边栏项目",
+  "Choose which pages appear in the sidebar. Hidden pages can still be opened through search or a direct link.": "选择在侧边栏中显示哪些页面。隐藏的页面仍可通过搜索或直接链接打开。",
+  "Saved in this browser only; it does not sync with the account.": "仅保存在此浏览器中，不会与账号同步。",
+  "Always shown": "始终显示",
+  "Show all": "全部显示"
 }
