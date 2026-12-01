@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Agents can merge and delete duplicate findings.** New `merge_findings` and `delete_finding` tools, bound by default to the planner, Auto and main agents (not workers). `merge_findings(keep_finding_id, merge_finding_ids, reason)` folds duplicates into one finding in a single transaction: traffic bindings (no duplicates), affected assets, evidence text (appended under a "Merged from duplicate finding" heading with the reason), finished retests and the goals the duplicates proved move to the kept finding, whose severity is raised to the highest of the group and whose report is marked out of date. `delete_finding(finding_id, reason)` removes one finding and reopens any goal only it proved. Both act only on the caller's own task (never inherited or other tasks' findings), need a task context and a reason, refuse while a retest is in progress, and log the action. Previously a duplicate that got past `report_finding`'s check could not be merged at all, and only a person could delete it.
+- **Sidebar items setting.** System Settings has a new "Sidebar items" card with a switch per page to hide it from the sidebar (per browser; hidden pages stay reachable through search and direct links, and System Settings cannot be hidden).
+
+### Changed
+
+- **System Settings shows one card per row** instead of two columns.
+
 ## [0.7.1] - 2026-12-01
 
 ### Security
