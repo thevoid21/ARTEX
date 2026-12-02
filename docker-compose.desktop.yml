@@ -40,6 +40,31 @@ services:
       - keys:/app/keys
       - skills:/app/skills
 
+  # The runner must work in the same task folders as the panel. Without this the
+  # panel writes /app/data/tasks into the named `data` volume above, while the
+  # runner (and the workers and egress proxies it starts) mount the host
+  # ./data/tasks: a sandboxed task would then run in a different folder from the
+  # one the panel reads and writes. The runner starts workers through the Docker
+  # socket, so the bind sources it hands to Docker are paths inside the Docker
+  # VM, where a named volume lives under /var/lib/docker/volumes/<project>_data.
+  # The audit folder must exist in the volume before the first start:
+  #   docker run --rm -v <project>_data:/d alpine mkdir -p /d/egress-audit
+  artex-runner:
+    volumes:
+      - type: volume
+        source: data
+        target: /app/data/tasks
+        volume:
+          subpath: tasks
+      - type: volume
+        source: data
+        target: /app/data/egress-audit
+        volume:
+          subpath: egress-audit
+    environment:
+      ARTEX_HOST_WORKSPACE_ROOT: /var/lib/docker/volumes/${COMPOSE_PROJECT_NAME:-artex}_data/_data/tasks
+      ARTEX_HOST_AUDIT_ROOT: /var/lib/docker/volumes/${COMPOSE_PROJECT_NAME:-artex}_data/_data/egress-audit
+
 volumes:
   data:
   keys:

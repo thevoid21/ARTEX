@@ -63,6 +63,17 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
     `web/src/app/(main)/system/settings/sidebar-items-card.tsx`. Strings added to the `tr`, `vi` and `zh-CN` locales.
   - CI runs the new `test:sidebar-visibility` script.
 
+### Fixed
+
+- **Docker Desktop overlay: the sandbox runner now shares the panel's task folders** (2026-12-02).
+  `docker-compose.desktop.yml` moved the panel's `/app/data` into a named volume but left the runner mounting the
+  host `./data/tasks`, so on macOS the panel and the sandbox workers saw different folders. The runner now mounts
+  the same `data` volume (`tasks` and `egress-audit` subpaths), and its host paths point at the volume's location
+  inside Docker's VM. The `egress-audit` folder must exist in the volume before first start
+  (`docker run --rm -v <project>_data:/d alpine mkdir -p /d/egress-audit`). Checked with file probes (panel to runner
+  and back, and a sandbox-style bind from the VM path); not yet exercised by a sandboxed task, and not needed while
+  `ARTEX_SANDBOX=off`.
+
 ### Changed
 
 - **Finding statuses reduced to five** (2026-12-02): Pending, Confirmed, Fixed, False positive and Duplicate are
