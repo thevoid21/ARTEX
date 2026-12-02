@@ -10,9 +10,16 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
 - Entries here describe fork changes only. They live on the `dev` branch; `main` mirrors upstream.
 - The release-notes script accepts a path, so a fork section can be extracted the same way:
   `scripts/extract-changelog-section.sh <version> CHANGELOG.fork.md`.
-- **Base:** upstream `main` at `b86a475` (v0.7.1 plus later commits, as of 2026-12-01).
+- **Base:** upstream `main` at `8f91643` (v0.7.1 plus 67 later commits), merged on 2026-12-02. Earlier base: `b86a475`.
 
 ## [Unreleased]
+
+### Merged
+
+- **Upstream `main` merged into `dev`** (2026-12-02): the v0.7.1 release (tag `v0.7.1`) and the 67 upstream commits after
+  the previous merge point (CA key lockdown, egress policy for custom HTTP tools, sandbox worker cleanup, the Apple
+  Silicon image fix, report pagination, a Portuguese locale and more; see `CHANGELOG.md`). No conflicts. The new `pt-BR`
+  locale needed translations for this fork's strings, added in the same change.
 
 ### Added
 
