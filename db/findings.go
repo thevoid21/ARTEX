@@ -188,6 +188,11 @@ type FindingFilter struct {
 	TaskID             string // task id (in string form; empty/invalid = do not filter by task)
 	Query              string // fuzzy search keyword over name/class/summary/evidence/report body
 	Sort               string // "severity" | "time"
+	// The *Any fields let one filter match several values at once: a finding matches a column when it has ANY of the
+	// column's values (the single-value field above plus these), and different columns are ANDed as before. They
+	// exist so the single-value fields, and every caller that sets them, keep working unchanged. Empty = no extra
+	// values. For TaskIDAny, FindingUnassignedTask is a valid entry.
+	SeverityAny, StatusAny, ReportStateAny, VerificationStatusAny, VulnClassAny, TaskIDAny []string
 	// AssetScope is a node key of the asset tree (a:<id> / c:<id> / r:<domain> /
 	// __none__); selecting a node means selecting its whole subtree.
 	// Empty = do not filter by asset.
@@ -218,31 +223,77 @@ type FindingFilter struct {
 // originating task was deleted (the findings FK is ON DELETE SET NULL).
 const FindingUnassignedTask = "__unassigned__"
 
+// mergeFilterValues returns the single-value field plus the extra values as one list: empty strings dropped,
+// duplicates removed, first-seen order kept.
+func mergeFilterValues(one string, more []string) []string {
+	out := make([]string, 0, 1+len(more))
+	seen := make(map[string]bool, 1+len(more))
+	for _, v := range append([]string{one}, more...) {
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
+}
+
 // where builds the WHERE clause (shared by the page and count queries) plus its
 // positional args. All values are parameterized; Query also escapes ILIKE
 // wildcards so user input is always matched literally.
 func (f FindingFilter) where() (string, []any) {
 	var conds []string
 	var args []any
-	add := func(col, val string) {
-		if val == "" {
+	add := func(col, one string, more []string) {
+		vals := mergeFilterValues(one, more)
+		switch len(vals) {
+		case 0:
 			return
+		case 1: // the original single-value SQL, byte for byte
+			args = append(args, vals[0])
+			conds = append(conds, fmt.Sprintf("f.%s = $%d", col, len(args)))
+		default:
+			args = append(args, vals)
+			conds = append(conds, fmt.Sprintf("f.%s = ANY($%d::text[])", col, len(args)))
 		}
-		args = append(args, val)
-		conds = append(conds, fmt.Sprintf("f.%s = $%d", col, len(args)))
 	}
-	add("severity", f.Severity)
-	add("status", f.Status)
-	add("report_state", f.ReportState)
-	add("verification_status", f.VerificationStatus)
-	add("vulnclass", f.VulnClass)
+	add("severity", f.Severity, f.SeverityAny)
+	add("status", f.Status, f.StatusAny)
+	add("report_state", f.ReportState, f.ReportStateAny)
+	add("verification_status", f.VerificationStatus, f.VerificationStatusAny)
+	add("vulnclass", f.VulnClass, f.VulnClassAny)
 	// task_id is a bigint column, compared as an integer (it cannot go through
-	// the text add above); empty/invalid values are ignored.
-	if f.TaskID == FindingUnassignedTask {
-		conds = append(conds, "(f.task_id IS NULL OR t.id IS NULL)")
-	} else if tid, err := strconv.ParseInt(f.TaskID, 10, 64); err == nil && tid > 0 {
-		args = append(args, tid)
-		conds = append(conds, fmt.Sprintf("f.task_id = $%d", len(args)))
+	// the text add above). Entries are task ids and/or the "unassigned" sentinel,
+	// ORed together; empty/invalid entries are ignored, and a filter with no
+	// usable entry adds no condition (as before).
+	var taskIDs []int64
+	unassigned := false
+	for _, v := range mergeFilterValues(f.TaskID, f.TaskIDAny) {
+		if v == FindingUnassignedTask {
+			unassigned = true
+		} else if tid, err := strconv.ParseInt(v, 10, 64); err == nil && tid > 0 {
+			taskIDs = append(taskIDs, tid)
+		}
+	}
+	var taskConds []string
+	if unassigned {
+		taskConds = append(taskConds, "(f.task_id IS NULL OR t.id IS NULL)")
+	}
+	switch len(taskIDs) {
+	case 0:
+	case 1:
+		args = append(args, taskIDs[0])
+		taskConds = append(taskConds, fmt.Sprintf("f.task_id = $%d", len(args)))
+	default:
+		args = append(args, taskIDs)
+		taskConds = append(taskConds, fmt.Sprintf("f.task_id = ANY($%d::bigint[])", len(args)))
+	}
+	switch len(taskConds) {
+	case 0:
+	case 1:
+		conds = append(conds, taskConds[0])
+	default:
+		conds = append(conds, "("+strings.Join(taskConds, " OR ")+")")
 	}
 	// Asset filter: asset_ids is a jsonb array; @> ANY(...) can use
 	// idx_findings_asset_ids.

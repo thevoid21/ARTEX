@@ -29,19 +29,57 @@ func findingPaginationParam(raw string, fallback, upperBound int) int {
 // query string. The list / grouping / asset tree / export all share one parsing path; new filter options only change here.
 func findingFilterFromQuery(q url.Values) db.FindingFilter {
 	return db.FindingFilter{
-		Severity:           normFilter(q.Get("severity")),
-		Status:             normFilter(q.Get("status")),
-		ReportState:        normFilter(q.Get("report_state")),
-		VerificationStatus: normFilter(q.Get("verification_status")),
-		VulnClass:          normFilter(q.Get("vulnclass")),
+		// Every list filter accepts the parameter repeated to select several values, for example
+		// ?status=pending&status=confirmed. One value, or "all", behaves exactly as it always did.
+		Severity:              firstFilterValue(q["severity"]),
+		SeverityAny:           restFilterValues(q["severity"]),
+		Status:                firstFilterValue(q["status"]),
+		StatusAny:             restFilterValues(q["status"]),
+		ReportState:           firstFilterValue(q["report_state"]),
+		ReportStateAny:        restFilterValues(q["report_state"]),
+		VerificationStatus:    firstFilterValue(q["verification_status"]),
+		VerificationStatusAny: restFilterValues(q["verification_status"]),
+		VulnClass:             firstFilterValue(q["vulnclass"]),
+		VulnClassAny:          restFilterValues(q["vulnclass"]),
 		// task_id (independent of the task param, which switches to the per-task-node branch): filters the global table by task.
-		TaskID:     normFilter(q.Get("task_id")),
+		TaskID:     firstFilterValue(q["task_id"]),
+		TaskIDAny:  restFilterValues(q["task_id"]),
 		Query:      q.Get("q"),
 		Sort:       q.Get("sort"),
 		AssetScope: strings.TrimSpace(q.Get("asset_scope")),
 		// company is the sidebar switcher; it also narrows the asset tree.
 		Company: strings.TrimSpace(q.Get("company")),
 	}
+}
+
+// filterValues normalises one repeated query parameter: "all" and empty entries are dropped (they mean "no filter"),
+// duplicates are removed, order is kept.
+func filterValues(raw []string) []string {
+	out := make([]string, 0, len(raw))
+	seen := make(map[string]bool, len(raw))
+	for _, v := range raw {
+		v = normFilter(v)
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	return out
+}
+
+func firstFilterValue(raw []string) string {
+	if vals := filterValues(raw); len(vals) > 0 {
+		return vals[0]
+	}
+	return ""
+}
+
+func restFilterValues(raw []string) []string {
+	if vals := filterValues(raw); len(vals) > 1 {
+		return vals[1:]
+	}
+	return nil
 }
 
 // findingAssetTree serves the "by asset" view's left-hand tree: every asset that
