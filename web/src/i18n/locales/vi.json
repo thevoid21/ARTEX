@@ -2797,5 +2797,19 @@
   "Choose which pages appear in the sidebar. Hidden pages can still be opened through search or a direct link.": "Chọn các trang hiển thị trên thanh bên. Các trang bị ẩn vẫn có thể mở bằng tìm kiếm hoặc liên kết trực tiếp.",
   "Saved in this browser only; it does not sync with the account.": "Chỉ lưu trong trình duyệt này; không đồng bộ với tài khoản.",
   "Always shown": "Luôn hiển thị",
-  "Show all": "Hiện tất cả"
+  "Show all": "Hiện tất cả",
+  "Columns": "Cột",
+  "Show columns": "Hiện cột",
+  "Hiding a column also hides its filter. Saved in this browser only.": "Ẩn một cột cũng ẩn bộ lọc của cột đó. Chỉ lưu trong trình duyệt này.",
+  "Retest history": "Lịch sử kiểm thử lại",
+  "Retest history ({count})": "Lịch sử kiểm thử lại ({count})",
+  "Agent notes": "Ghi chú của tác tử",
+  "Filter by status": "Lọc theo trạng thái",
+  "Filter by report stage": "Lọc theo giai đoạn báo cáo",
+  "Filter by verification": "Lọc theo xác minh",
+  "Filter by vulnerability type": "Lọc theo loại lỗ hổng",
+  "Filter by task": "Lọc theo tác vụ",
+  "Search…": "Tìm kiếm…",
+  "Search options": "Tìm trong các tùy chọn",
+  "No matching options.": "Không có tùy chọn phù hợp."
 }

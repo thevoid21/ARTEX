@@ -42,6 +42,7 @@ import type {
   Finding,
   FindingAssetTree,
   FindingDeepenResponse,
+  FindingFilterValue,
   FindingGroupsPage,
   FindingQuery,
   FindingReportState,
@@ -261,12 +262,17 @@ const tq = (task?: string, sep: "?" | "&" = "?") => (task ? `${sep}task=${encode
 // groups / asset tree / export all share this one copy; add new filters only here (the backend parses only this one too).
 function findingFilterParams(q: Omit<FindingQuery, "page" | "pageSize">): URLSearchParams {
   const p = new URLSearchParams();
-  if (q.severity && q.severity !== "all") p.set("severity", q.severity);
-  if (q.status && q.status !== "all") p.set("status", q.status);
-  if (q.reportState && q.reportState !== "all") p.set("report_state", q.reportState);
-  if (q.verificationStatus && q.verificationStatus !== "all") p.set("verification_status", q.verificationStatus);
-  if (q.vulnclass && q.vulnclass !== "all") p.set("vulnclass", q.vulnclass);
-  if (q.task && q.task !== "all") p.set("task_id", q.task);
+  // A list filter repeats its parameter once per value (?status=pending&status=confirmed); the backend ORs them.
+  const addAll = (name: string, value: FindingFilterValue | undefined) => {
+    const values = typeof value === "string" ? [value] : (value ?? []);
+    for (const v of new Set(values)) if (v && v !== "all") p.append(name, v);
+  };
+  addAll("severity", q.severity);
+  addAll("status", q.status);
+  addAll("report_state", q.reportState);
+  addAll("verification_status", q.verificationStatus);
+  addAll("vulnclass", q.vulnclass);
+  addAll("task_id", q.task);
   if (q.query?.trim()) p.set("q", q.query.trim());
   if (q.sort) p.set("sort", q.sort);
   if (q.assetScope) p.set("asset_scope", q.assetScope);

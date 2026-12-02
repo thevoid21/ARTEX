@@ -10,8 +10,8 @@ import {
   ChevronRightIcon,
   CircleCheckIcon,
   ClockIcon,
+  Columns3Icon,
   DownloadIcon,
-  FileUpIcon,
   InfoIcon,
   SearchIcon,
   ShieldAlertIcon,
@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 
 import { FindingRetestDialog } from "@/components/finding-retest-dialog";
+import { MultiSelectFilter, type MultiSelectOption } from "@/components/multi-select-filter";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -40,11 +50,18 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  setFindingColumnHidden,
+  showAllFindingColumns,
+  useHiddenFindingColumns,
+} from "@/hooks/use-hidden-finding-columns";
 import { useQueryState } from "@/hooks/use-query-state";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
+import { FINDING_COLUMNS, type FindingColumn, filtersToResetForHiddenColumns } from "@/lib/finding-columns";
 import { formatShortDateTime } from "@/lib/format";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
+import { selectionFromStored, selectionFromToggleGroup, toggleGroupValue } from "@/lib/multi-select";
 import { updateQuery } from "@/lib/navigation";
 import { setVisibleInterval } from "@/lib/polling";
 import { statusMeta } from "@/lib/status";
@@ -86,6 +103,17 @@ import {
 
 const FINDING_LIST_PREFERENCE_KEY = "artex_finding_list_preferences";
 
+// Labels of the optional table columns in the "Columns" menu.
+const FINDING_COLUMN_LABELS: Record<FindingColumn, string> = {
+  severity: t("Severity"),
+  verification: t("Verification"),
+  asset: t("Asset"),
+  status: t("Status"),
+  report: t("Report"),
+  task: t("Task"),
+  time: t("Time"),
+};
+
 function findingGroupKey(group: FindingGroup) {
   return group.task_id === null ? UNASSIGNED_TASK : String(group.task_id);
 }
@@ -95,6 +123,9 @@ export default function FindingsPage() {
   // flat and grouped lists, the asset tree and the stat cards all send `company`.
   // Undefined means all companies.
   const company = useActiveCompany();
+  // Optional table columns the user hid. A hidden column also drops its filter (see the effect below).
+  const hiddenColumns = useHiddenFindingColumns();
+  const showColumn = (column: FindingColumn) => !hiddenColumns.has(column);
   const [urlView, setUrlView] = useQueryState("view", "flat", FINDING_VIEWS);
   const [state, dispatch] = React.useReducer(findingsPageReducer, urlView as FindingView, (initialView) => ({
     ...createInitialFindingsPageState(),
@@ -106,6 +137,18 @@ export default function FindingsPage() {
   const view = urlView as FindingView;
   const { filters, flat, asset, grouped, exportDialog, deepen, retest, expandedRow, reports, requests } = state;
   const { severity, status, reportState, verificationStatus, vulnclass, task, sort, search, query } = filters;
+  // A hidden column must not leave its filter switched on: a filter nobody can see would hide rows with no visible
+  // reason. This also covers filters restored from the saved preferences on load.
+  React.useEffect(() => {
+    const patch = filtersToResetForHiddenColumns(hiddenColumns, {
+      severity,
+      verificationStatus,
+      status,
+      reportState,
+      task,
+    });
+    if (Object.keys(patch).length > 0) dispatch({ type: "filterChanged", patch });
+  }, [hiddenColumns, severity, verificationStatus, status, reportState, task]);
   const { page: flatPage, size: flatPageSize } = state.pagination;
   const { tree: assetTree, scope: assetScope } = asset;
   const { groups, groupTotal, expanded: expandedGroups, findings: groupFindings } = grouped;
@@ -186,23 +229,17 @@ export default function FindingsPage() {
           sort?: unknown;
         };
         if (FINDING_VIEWS.includes(parsed.view as FindingView)) restoredView = parsed.view as FindingView;
-        if (parsed.severity === "all" || SEVERITIES.includes(parsed.severity as Severity)) {
-          restored.severity = parsed.severity as "all" | Severity;
-        }
-        if (parsed.status === "all" || FINDING_STATUSES.includes(parsed.status as FindingStatus)) {
-          restored.status = parsed.status as "all" | FindingStatus;
-        }
-        if (parsed.reportState === "all" || FINDING_REPORT_STATES.includes(parsed.reportState as FindingReportState)) {
-          restored.reportState = parsed.reportState as "all" | FindingReportState;
-        }
-        if (
-          parsed.verificationStatus === "all" ||
-          VERIFICATION_STATUSES.includes(parsed.verificationStatus as VerificationStatus)
-        ) {
-          restored.verificationStatus = parsed.verificationStatus as "all" | VerificationStatus;
-        }
-        if (typeof parsed.vulnclass === "string" && parsed.vulnclass) restored.vulnclass = parsed.vulnclass;
-        if (typeof parsed.task === "string" && parsed.task) restored.task = parsed.task;
+        // Older versions saved one value per filter ("all" or a single choice); a list is the current format. Either
+        // way the result is a clean selection, with values that no longer exist dropped.
+        restored.severity = selectionFromStored(parsed.severity, SEVERITIES) as Severity[];
+        restored.status = selectionFromStored(parsed.status, FINDING_STATUSES) as FindingStatus[];
+        restored.reportState = selectionFromStored(parsed.reportState, FINDING_REPORT_STATES) as FindingReportState[];
+        restored.verificationStatus = selectionFromStored(
+          parsed.verificationStatus,
+          VERIFICATION_STATUSES,
+        ) as VerificationStatus[];
+        restored.vulnclass = selectionFromStored(parsed.vulnclass);
+        restored.task = selectionFromStored(parsed.task);
         if (parsed.sort === "severity" || parsed.sort === "time") restored.sort = parsed.sort;
       } catch {
         // Ignore malformed or legacy preferences and retain the defaults.
@@ -590,15 +627,16 @@ export default function FindingsPage() {
 
   React.useEffect(() => {
     if (!statsLoaded) return;
-    if (vulnclass !== "all" && !stats.vulnclasses.includes(vulnclass)) {
-      dispatch({ type: "filterChanged", patch: { vulnclass: "all" } });
+    const knownClasses = new Set(stats.vulnclasses);
+    if (vulnclass.some((vc) => !knownClasses.has(vc))) {
+      dispatch({ type: "filterChanged", patch: { vulnclass: vulnclass.filter((vc) => knownClasses.has(vc)) } });
     }
-    if (
-      task !== "all" &&
-      task !== UNASSIGNED_TASK &&
-      !(stats.tasks ?? []).some((option) => String(option.id) === task)
-    ) {
-      dispatch({ type: "filterChanged", patch: { task: "all" } });
+    const knownTasks = new Set((stats.tasks ?? []).map((option) => String(option.id)));
+    if (task.some((id) => id !== UNASSIGNED_TASK && !knownTasks.has(id))) {
+      dispatch({
+        type: "filterChanged",
+        patch: { task: task.filter((id) => id === UNASSIGNED_TASK || knownTasks.has(id)) },
+      });
     }
   }, [stats, statsLoaded, task, vulnclass]);
 
@@ -618,7 +656,7 @@ export default function FindingsPage() {
           .catch(() => {
             // The row update remains valid even if the aggregate refresh fails.
           });
-        if (status !== "all" && next !== status) {
+        if (status.length > 0 && !status.includes(next)) {
           setFindings((cur) => cur.filter((x) => !isSameFinding(x, f)));
           dispatch({ type: "findingTotalsDecremented" });
         }
@@ -645,7 +683,7 @@ export default function FindingsPage() {
           .catch(() => {
             // The row update remains valid even if the aggregate refresh fails.
           });
-        if (reportState !== "all" && next !== reportState) {
+        if (reportState.length > 0 && !reportState.includes(next)) {
           setFindings((cur) => cur.filter((x) => !isSameFinding(x, f)));
           dispatch({ type: "findingTotalsDecremented" });
         }
@@ -834,10 +872,46 @@ export default function FindingsPage() {
     }
   }
 
+  // Options of the multi-select filters.
+  const statusOptions: MultiSelectOption[] = FINDING_STATUSES.map((st) => ({
+    value: st,
+    label: statusMeta("finding", st).label,
+  }));
+  const reportStateOptions: MultiSelectOption[] = FINDING_REPORT_STATES.map((st) => ({
+    value: st,
+    label: REPORT_STATE_META[st].label,
+  }));
+  const verificationOptions: MultiSelectOption[] = VERIFICATION_STATUSES.map((st) => ({
+    value: st,
+    label: VERIFICATION_META[st].label,
+  }));
+  const vulnclassOptions: MultiSelectOption[] = stats.vulnclasses.map((vc) => ({ value: vc, label: vc }));
+  const taskOptions: MultiSelectOption[] = [
+    { value: UNASSIGNED_TASK, label: t("Unlinked / task deleted") },
+    ...(stats.tasks ?? []).map((option) => {
+      const id = String(option.id);
+      const label = option.name || option.description || t("Task #{id} (deleted)", { id });
+      return {
+        value: id,
+        label,
+        render: (
+          <span className="flex w-full items-center gap-2">
+            <span className="min-w-0 flex-1 truncate" title={label}>
+              {label}
+            </span>
+            <span className="inline-flex items-center gap-1 text-muted-foreground tabular-nums">
+              <BugIcon className="size-3.5" aria-hidden="true" />
+              {option.count}
+            </span>
+          </span>
+        ),
+      };
+    }),
+  ];
+
   const statCards = [
     { label: t("Total findings"), value: stats.total, icon: BugIcon },
     { label: t("Pending"), value: stats.pending, tone: "text-amber-500", icon: ClockIcon },
-    { label: t("Submitted"), value: stats.submitted, tone: "text-amber-500", icon: FileUpIcon },
     { label: t("Accepted"), value: stats.accepted, tone: "text-emerald-500", icon: CircleCheckIcon },
     { label: t("Critical"), value: stats.critical, tone: "text-rose-600", icon: ShieldAlertIcon },
     { label: t("High"), value: stats.high, tone: "text-red-500", icon: TriangleAlertIcon },
@@ -854,6 +928,7 @@ export default function FindingsPage() {
   );
 
   const rowProps = {
+    hiddenColumns,
     selectedIds,
     onToggleSelected: toggleSelected,
     onToggleSelectedPage: toggleSelectedPage,
@@ -922,7 +997,7 @@ export default function FindingsPage() {
         </Tabs>
       </div>
       <div className="flex flex-1 flex-col gap-4 md:gap-6">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-8">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
           {statCards.map((stat) => {
             const StatIcon = stat.icon;
             return (
@@ -953,126 +1028,95 @@ export default function FindingsPage() {
             </InputGroupAddon>
           </InputGroup>
 
-          <ToggleGroup
-            type="single"
-            value={severity}
-            onValueChange={(value) =>
-              value && dispatch({ type: "filterChanged", patch: { severity: value as "all" | Severity } })
-            }
-            variant="outline"
-            size="sm"
-            spacing={0}
-          >
-            {(
-              [
-                ["all", t("All")],
-                ["critical", t("Critical")],
-                ["high", t("High")],
-                ["medium", t("Medium")],
-                ["low", t("Low")],
-              ] as const
-            ).map(([val, label]) => (
-              <ToggleGroupItem key={val} value={val} aria-label={t("Filter by {label} severity", { label })}>
-                {label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-
-          <Select
-            value={status}
-            onValueChange={(v) => dispatch({ type: "filterChanged", patch: { status: v as "all" | FindingStatus } })}
-          >
-            <SelectTrigger size="sm" className="w-32">
-              <SelectValue placeholder={t("Status")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("All statuses")}</SelectItem>
-              {FINDING_STATUSES.map((st) => (
-                <SelectItem key={st} value={st}>
-                  {statusMeta("finding", st).label}
-                </SelectItem>
+          {showColumn("severity") && (
+            <ToggleGroup
+              type="multiple"
+              value={toggleGroupValue(severity)}
+              onValueChange={(pressed) =>
+                dispatch({
+                  type: "filterChanged",
+                  patch: { severity: selectionFromToggleGroup(SEVERITIES, severity, pressed) as Severity[] },
+                })
+              }
+              variant="outline"
+              size="sm"
+              spacing={0}
+            >
+              {(
+                [
+                  ["all", t("All")],
+                  ["critical", t("Critical")],
+                  ["high", t("High")],
+                  ["medium", t("Medium")],
+                  ["low", t("Low")],
+                ] as const
+              ).map(([val, label]) => (
+                <ToggleGroupItem key={val} value={val} aria-label={t("Filter by {label} severity", { label })}>
+                  {label}
+                </ToggleGroupItem>
               ))}
-            </SelectContent>
-          </Select>
+            </ToggleGroup>
+          )}
 
-          <Select
-            value={reportState}
-            onValueChange={(v) =>
-              dispatch({ type: "filterChanged", patch: { reportState: v as "all" | FindingReportState } })
-            }
-          >
-            <SelectTrigger size="sm" className="w-40">
-              <SelectValue placeholder={t("Report stage")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("All report stages")}</SelectItem>
-              {FINDING_REPORT_STATES.map((st) => (
-                <SelectItem key={st} value={st}>
-                  {REPORT_STATE_META[st].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {showColumn("status") && (
+            <MultiSelectFilter
+              options={statusOptions}
+              value={status}
+              onChange={(next) => dispatch({ type: "filterChanged", patch: { status: next as FindingStatus[] } })}
+              placeholder={t("All statuses")}
+              ariaLabel={t("Filter by status")}
+              className="w-36"
+            />
+          )}
 
-          <Select
-            value={verificationStatus}
-            onValueChange={(v) =>
-              dispatch({ type: "filterChanged", patch: { verificationStatus: v as "all" | VerificationStatus } })
-            }
-          >
-            <SelectTrigger size="sm" className="w-48">
-              <SelectValue placeholder={t("Verification")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("All verification states")}</SelectItem>
-              {VERIFICATION_STATUSES.map((st) => (
-                <SelectItem key={st} value={st}>
-                  {VERIFICATION_META[st].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {showColumn("report") && (
+            <MultiSelectFilter
+              options={reportStateOptions}
+              value={reportState}
+              onChange={(next) =>
+                dispatch({ type: "filterChanged", patch: { reportState: next as FindingReportState[] } })
+              }
+              placeholder={t("All report stages")}
+              ariaLabel={t("Filter by report stage")}
+              className="w-44"
+            />
+          )}
 
-          <Select value={vulnclass} onValueChange={(v) => dispatch({ type: "filterChanged", patch: { vulnclass: v } })}>
-            <SelectTrigger size="sm" className="w-40">
-              <SelectValue placeholder={t("Vulnerability type")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("All types")}</SelectItem>
-              {stats.vulnclasses.map((vc) => (
-                <SelectItem key={vc} value={vc}>
-                  {vc}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {showColumn("verification") && (
+            <MultiSelectFilter
+              options={verificationOptions}
+              value={verificationStatus}
+              onChange={(next) =>
+                dispatch({ type: "filterChanged", patch: { verificationStatus: next as VerificationStatus[] } })
+              }
+              placeholder={t("All verification states")}
+              ariaLabel={t("Filter by verification")}
+              className="w-52"
+            />
+          )}
 
-          <Select value={task} onValueChange={(v) => dispatch({ type: "filterChanged", patch: { task: v } })}>
-            <SelectTrigger size="sm" className="w-48">
-              <SelectValue placeholder={t("Task")} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("All tasks")}</SelectItem>
-              <SelectItem value={UNASSIGNED_TASK}>{t("Unlinked / task deleted")}</SelectItem>
-              {(stats.tasks ?? []).map((option) => {
-                const id = String(option.id);
-                const label = option.name || option.description || t("Task #{id} (deleted)", { id });
-                return (
-                  <SelectItem key={id} value={id}>
-                    <span className="flex w-full items-center gap-2">
-                      <span className="max-w-[14rem] truncate" title={label}>
-                        {label}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-muted-foreground tabular-nums">
-                        <BugIcon className="size-3.5" aria-hidden="true" />
-                        {option.count}
-                      </span>
-                    </span>
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
+          <MultiSelectFilter
+            options={vulnclassOptions}
+            value={vulnclass}
+            onChange={(next) => dispatch({ type: "filterChanged", patch: { vulnclass: next } })}
+            placeholder={t("All types")}
+            ariaLabel={t("Filter by vulnerability type")}
+            searchable
+            className="w-44"
+          />
+
+          {showColumn("task") && (
+            <MultiSelectFilter
+              options={taskOptions}
+              value={task}
+              onChange={(next) => dispatch({ type: "filterChanged", patch: { task: next } })}
+              placeholder={t("All tasks")}
+              ariaLabel={t("Filter by task")}
+              searchable
+              className="w-52"
+              contentClassName="w-80"
+            />
+          )}
 
           <Select
             value={sort}
@@ -1093,48 +1137,82 @@ export default function FindingsPage() {
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {t("{count} selected", { count: selectedIds.size })}
                 </span>
-                <Select
-                  value=""
-                  onValueChange={(v) => {
-                    if (v) void applyBulkStatus(v as FindingStatus);
-                  }}
-                  disabled={bulkBusy}
-                >
-                  <SelectTrigger size="sm" className="w-40" aria-label={t("Set the status of the selected findings")}>
-                    <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set status")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FINDING_STATUSES.map((st) => (
-                      <SelectItem key={st} value={st}>
-                        {statusMeta("finding", st).label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value=""
-                  onValueChange={(v) => {
-                    if (v) void applyBulkReportState(v as FindingReportState);
-                  }}
-                  disabled={bulkBusy}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="w-44"
-                    aria-label={t("Set the report stage of the selected findings")}
+                {showColumn("status") && (
+                  <Select
+                    value=""
+                    onValueChange={(v) => {
+                      if (v) void applyBulkStatus(v as FindingStatus);
+                    }}
+                    disabled={bulkBusy}
                   >
-                    <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set report stage")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FINDING_REPORT_STATES.map((st) => (
-                      <SelectItem key={st} value={st}>
-                        {REPORT_STATE_META[st].label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                    <SelectTrigger size="sm" className="w-40" aria-label={t("Set the status of the selected findings")}>
+                      <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set status")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FINDING_STATUSES.map((st) => (
+                        <SelectItem key={st} value={st}>
+                          {statusMeta("finding", st).label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {showColumn("report") && (
+                  <Select
+                    value=""
+                    onValueChange={(v) => {
+                      if (v) void applyBulkReportState(v as FindingReportState);
+                    }}
+                    disabled={bulkBusy}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      className="w-44"
+                      aria-label={t("Set the report stage of the selected findings")}
+                    >
+                      <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set report stage")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FINDING_REPORT_STATES.map((st) => (
+                        <SelectItem key={st} value={st}>
+                          {REPORT_STATE_META[st].label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
             )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline">
+                  <Columns3Icon /> {t("Columns")}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuLabel className="flex flex-col gap-0.5">
+                  {t("Show columns")}
+                  <span className="font-normal text-muted-foreground text-xs">
+                    {t("Hiding a column also hides its filter. Saved in this browser only.")}
+                  </span>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {FINDING_COLUMNS.map((column) => (
+                  <DropdownMenuCheckboxItem
+                    key={column}
+                    checked={!hiddenColumns.has(column)}
+                    onCheckedChange={(checked) => setFindingColumnHidden(column, !checked)}
+                    onSelect={(event) => event.preventDefault()}
+                  >
+                    {FINDING_COLUMN_LABELS[column]}
+                  </DropdownMenuCheckboxItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={hiddenColumns.size === 0} onSelect={() => showAllFindingColumns()}>
+                  {t("Show all")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button size="sm" variant="outline" onClick={openExport}>
               <DownloadIcon /> {t("Export")}
             </Button>

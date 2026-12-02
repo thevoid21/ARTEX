@@ -89,12 +89,14 @@ export type ExportFormat = "md-single" | "md-zip" | "csv" | "json";
 
 /** Finding filters shared by every view. */
 export type FindingsFilters = {
-  severity: "all" | Severity;
-  status: "all" | FindingStatus;
-  reportState: "all" | FindingReportState;
-  verificationStatus: "all" | VerificationStatus;
-  vulnclass: string;
-  task: string;
+  // Each list filter holds the values to match (a finding needs ANY of them); empty = no filter. Different filters
+  // are ANDed. Lists are kept in option order so the same selection always produces the same request.
+  severity: Severity[];
+  status: FindingStatus[];
+  reportState: FindingReportState[];
+  verificationStatus: VerificationStatus[];
+  vulnclass: string[];
+  task: string[];
   sort: FindingSort;
   /** Raw search box value, updated on every keystroke. */
   search: string;
@@ -233,12 +235,12 @@ export function createInitialFindingsPageState(): FindingsPageState {
     view: "flat",
     preferencesHydrated: false,
     filters: {
-      severity: "all",
-      status: "all",
-      reportState: "all",
-      verificationStatus: "all",
-      vulnclass: "all",
-      task: "all",
+      severity: [],
+      status: [],
+      reportState: [],
+      verificationStatus: [],
+      vulnclass: [],
+      task: [],
       sort: "severity",
       search: "",
       query: "",

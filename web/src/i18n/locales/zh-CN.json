@@ -2797,5 +2797,19 @@
   "Choose which pages appear in the sidebar. Hidden pages can still be opened through search or a direct link.": "选择在侧边栏中显示哪些页面。隐藏的页面仍可通过搜索或直接链接打开。",
   "Saved in this browser only; it does not sync with the account.": "仅保存在此浏览器中，不会与账号同步。",
   "Always shown": "始终显示",
-  "Show all": "全部显示"
+  "Show all": "全部显示",
+  "Columns": "列",
+  "Show columns": "显示列",
+  "Hiding a column also hides its filter. Saved in this browser only.": "隐藏某一列时，其筛选器也会一并隐藏。仅保存在此浏览器中。",
+  "Retest history": "复测历史",
+  "Retest history ({count})": "复测历史（{count}）",
+  "Agent notes": "智能体记录",
+  "Filter by status": "按状态筛选",
+  "Filter by report stage": "按报告阶段筛选",
+  "Filter by verification": "按验证状态筛选",
+  "Filter by vulnerability type": "按漏洞类型筛选",
+  "Filter by task": "按任务筛选",
+  "Search…": "搜索…",
+  "Search options": "搜索选项",
+  "No matching options.": "没有匹配的选项。"
 }

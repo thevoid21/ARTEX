@@ -472,17 +472,22 @@ function mockAssetMatchesDSL(asset: Asset, dsl: string): boolean {
 // subtree filtering goes through mockApplyAssetScope — the same division of labor as the backend FindingFilter.where().
 function mockFilterFindings(q: URLSearchParams): (typeof mockFindings)[number][] {
   let list = mockFindings.filter((finding) => mockFindingMatchesQuery(finding, q.get("q")));
-  const severity = q.get("severity");
-  const status = q.get("status");
-  const vulnclass = q.get("vulnclass");
-  const taskID = q.get("task_id");
-  if (severity) list = list.filter((finding) => finding.severity === severity);
-  if (status) list = list.filter((finding) => finding.status === status);
-  const reportState = q.get("report_state");
-  if (reportState) list = list.filter((finding) => (finding.report_state ?? "none") === reportState);
-  if (vulnclass) list = list.filter((finding) => finding.vulnclass === vulnclass);
-  if (taskID === "__unassigned__") list = list.filter((finding) => !finding.task_id);
-  else if (taskID) list = list.filter((finding) => finding.task_id === taskID);
+  // A list filter repeats its parameter (?status=a&status=b); a finding matches when it has ANY of the values, and
+  // different filters are ANDed, as in the backend. "all" and empty values mean no filter.
+  const values = (name: string) => q.getAll(name).filter((value) => value && value !== "all");
+  const severity = values("severity");
+  const status = values("status");
+  const reportState = values("report_state");
+  const vulnclass = values("vulnclass");
+  const taskIDs = values("task_id");
+  if (severity.length) list = list.filter((finding) => severity.includes(finding.severity));
+  if (status.length) list = list.filter((finding) => status.includes(finding.status));
+  if (reportState.length) list = list.filter((finding) => reportState.includes(finding.report_state ?? "none"));
+  if (vulnclass.length) list = list.filter((finding) => vulnclass.includes(finding.vulnclass));
+  if (taskIDs.length) {
+    const unassigned = taskIDs.includes("__unassigned__");
+    list = list.filter((finding) => (finding.task_id ? taskIDs.includes(String(finding.task_id)) : unassigned));
+  }
   return list;
 }
 

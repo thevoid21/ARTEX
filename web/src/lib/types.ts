@@ -596,15 +596,19 @@ export interface FindingTaskOption {
 }
 
 // FindingQuery is the findings list pagination/filter/sort parameters.
+// A list filter takes one value, "all" (no filter), or a list: a finding matches when it has ANY listed value.
+// Different filters are ANDed. An empty list means no filter.
+export type FindingFilterValue<T extends string = string> = "all" | T | readonly T[];
+
 export interface FindingQuery {
   page: number;
   pageSize: number;
-  severity?: "all" | Severity;
-  status?: "all" | FindingStatus;
-  reportState?: "all" | FindingReportState;
-  verificationStatus?: "all" | VerificationStatus;
-  vulnclass?: string;
-  task?: string; // task id; "all"/empty = no task filter
+  severity?: FindingFilterValue<Severity>;
+  status?: FindingFilterValue<FindingStatus>;
+  reportState?: FindingFilterValue<FindingReportState>;
+  verificationStatus?: FindingFilterValue<VerificationStatus>;
+  vulnclass?: FindingFilterValue;
+  task?: FindingFilterValue; // task ids (and the unassigned sentinel); "all"/empty = no task filter
   query?: string;
   sort?: "severity" | "time";
   // asset tree node key; selecting a node selects its whole subtree. Empty = no asset filter.

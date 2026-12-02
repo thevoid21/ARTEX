@@ -16,6 +16,31 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
 
 ### Added
 
+- **Multi-select filters on the Findings list** (2026-12-02). Severity, Status, Report stage, Verification,
+  Vulnerability type and Task each accept several values: a finding matches a filter when it has ANY of its values,
+  and different filters are ANDed. Severity keeps its buttons (press several; "All" clears them); the others are
+  dropdowns with checkboxes, a Clear button, and a search box for the long lists (types, tasks). A filter you saved
+  before this change (one value) is upgraded on load. Hiding a column still clears its filter, now as a whole list.
+  - **Backend (small, backward compatible).** The list, the by-task groups, the asset tree and the filtered export
+    accept a parameter repeated once per value (`?status=pending&status=confirmed`). `db.FindingFilter` gains
+    `SeverityAny`, `StatusAny`, `ReportStateAny`, `VerificationStatusAny`, `VulnClassAny` and `TaskIDAny`, merged with
+    the existing single-value fields in `where()` (one value produces the same SQL as before; several use
+    `= ANY(...)`). `findingFilterFromQuery` in `server/findings_groups.go` fills them. Repeated parameters are used
+    instead of comma-splitting because a vulnerability class may contain a comma. The engine and agents do not use
+    this filter, and the existing single-value callers and tests are untouched.
+  - Code: `web/src/components/multi-select-filter.tsx`, `web/src/lib/multi-select.ts` (pure rules, unit tested),
+    `web/src/lib/api.ts`, the Findings page and reducer, and the mock server so demo mode filters the same way.
+    Tests: `db/findings_multi_filter_test.go`, `server/findings_filter_query_test.go`, `test:multi-select`.
+- **Findings table: Columns menu** (2026-12-02). A "Columns" button next to Export shows or hides Severity,
+  Verification, Asset, Status, Report, Task and Time. Each column that has a filter takes it with it: hiding Report
+  removes the report-stage filter, hiding Status removes the status filter (and the bulk "Set status" menu), and so
+  on. A filter that is active when its column is hidden is cleared, so no invisible filter can hide rows. Saved in
+  the browser only.
+  - Code: `web/src/lib/finding-columns.ts` (pure rules, unit tested), `web/src/hooks/use-hidden-finding-columns.ts`,
+    `web/src/app/(main)/function/findings/page.tsx`, `.../_components/findings-table.tsx`. CI runs
+    `test:finding-columns`.
+- **Collapsible card** component (`web/src/components/collapsible-card.tsx`), used for the folded sections on the
+  finding detail page.
 - **Agents can merge and delete duplicate findings** (2026-12-01). New `merge_findings` and `delete_finding`
   agent tools, bound by default to the planner, Auto and main agents (not workers).
   - `merge_findings(keep_finding_id, merge_finding_ids, reason)` folds duplicates into one finding in a single
@@ -40,6 +65,23 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
 
 ### Changed
 
+- **Finding statuses reduced to five** (2026-12-02): Pending, Confirmed, Fixed, False positive and Duplicate are
+  offered in the row menu, bulk menu, status filter, finding detail page and task Findings tab. "In progress",
+  "Resolved", "Ignored" and "Risk accepted" are no longer offered. Display only: the backend still accepts every
+  status, agents and the retest flow still set their own, and a finding that already has a dropped status keeps
+  showing it. The list lives in `web/src/lib/finding-statuses.ts`.
+- **Findings list:** the "Submitted" stat card is removed.
+- **Finding detail page** (2026-12-02), display only:
+  - The header shows the full finding title. The severity, status, report-stage and verification badges are no
+    longer repeated there, because the Status panel already shows them.
+  - The Detailed report comes straight after the Digest.
+  - Linked traffic is folded by default.
+  - Evidence / PoC, Counterevidence and Confidence rationale move into one folded "Agent notes" card, open by default
+    only while the finding has no detailed report yet. These fields are still recorded by agents and still appear in
+    the task report and findings exports; only the page layout changed.
+  - Vulnerability retest is now a "Retest" button in the header, with a "Retest history" dialog. The task Retests
+    tab keeps its full panel.
+  - The Vulnerability ID row is removed from the Status panel, since the ID is in the header.
 - **System Settings shows one card per row** (2026-12-01) instead of two columns.
 
 ### Maintenance

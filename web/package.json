@@ -30,7 +30,9 @@
     "test:chat-mentions": "node --test src/lib/chat-mentions.test.mjs",
     "test:format": "node --test src/lib/format.test.mjs",
     "test:http-href": "node --test src/lib/http-href.test.mjs",
-    "test:sidebar-visibility": "node --import ./scripts/register-alias.mjs --test src/lib/sidebar-visibility.test.mjs"
+    "test:sidebar-visibility": "node --import ./scripts/register-alias.mjs --test src/lib/sidebar-visibility.test.mjs",
+    "test:finding-columns": "node --import ./scripts/register-alias.mjs --test src/lib/finding-columns.test.mjs",
+    "test:multi-select": "node --test src/lib/multi-select.test.mjs"
   },
   "lint-staged": {
     "*.{js,ts,jsx,tsx}": ["biome check --write --no-errors-on-unmatched"]

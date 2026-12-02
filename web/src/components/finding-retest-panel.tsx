@@ -4,7 +4,7 @@ import * as React from "react";
 
 import Link from "next/link";
 
-import { RotateCcwIcon } from "lucide-react";
+import { HistoryIcon, RotateCcwIcon } from "lucide-react";
 
 import { FindingRetestDialog } from "@/components/finding-retest-dialog";
 import { Markdown } from "@/components/markdown";
@@ -12,6 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -32,20 +33,11 @@ function active(r: FindingRetest) {
   return r.status === "pending" || r.status === "running";
 }
 
-export function FindingRetestPanel({
-  findingId,
-  findingName,
-  readOnly = false,
-  onCompleted,
-}: {
-  findingId: string;
-  findingName?: string;
-  readOnly?: boolean;
-  onCompleted?: () => void;
-}) {
+// useFindingRetests loads a finding's retest records and keeps polling while one is in progress. Shared by the full
+// panel (task Retests tab) and the compact button (finding detail header), so both behave identically.
+function useFindingRetests(findingId: string, onCompleted?: () => void) {
   const [items, setItems] = React.useState<FindingRetest[] | null>(null);
   const [error, setError] = React.useState("");
-  const [open, setOpen] = React.useState(false);
   const requestSeq = React.useRef(0);
   const previousItems = React.useRef<FindingRetest[]>([]);
 
@@ -79,7 +71,116 @@ export function FindingRetestPanel({
     return () => clearTimeout(timer);
   }, [error, items, load]);
 
-  const running = items?.find(active);
+  // A retest the user just started: show it at once, then reload to pick up the server's view.
+  const addStarted = React.useCallback(
+    (retest: FindingRetest) => {
+      requestSeq.current++;
+      const rows = [retest, ...previousItems.current.filter((item) => item.id !== retest.id)];
+      previousItems.current = rows;
+      setItems(rows);
+      setError("");
+      void load();
+    },
+    [load],
+  );
+
+  return { items, error, load, running: items?.find(active), addStarted };
+}
+
+// RetestRecords renders the load error, the empty state, or one block per retest.
+function RetestRecords({
+  items,
+  error,
+  load,
+}: {
+  items: FindingRetest[] | null;
+  error: string;
+  load: () => Promise<void>;
+}) {
+  return (
+    <>
+      {error ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {t("Failed to load retest records: {error}", { error })}
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              {t("Retry")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {!error && items === null ? <Skeleton className="h-16 w-full" /> : null}
+      {!error && items?.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{t("No retest records")}</EmptyTitle>
+            <EmptyDescription>
+              {t("Once the fix is deployed, start a retest to compare new and old evidence.")}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : null}
+      {!error && items
+        ? items.map((item) => (
+            <div key={item.id} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge
+                  variant={item.status === "completed" && item.verdict === "reproduced" ? "destructive" : "secondary"}
+                >
+                  {item.status === "completed" && item.verdict
+                    ? verdictLabels[item.verdict]
+                    : statusLabels[item.status]}
+                </Badge>
+                <span className="text-muted-foreground text-xs">
+                  #{item.id} · {new Date(item.created_at).toLocaleString(intlLocale)}
+                </span>
+                {item.conversation_id != null ? (
+                  <Button asChild variant="ghost" size="sm" className="ml-auto">
+                    <Link href={`/chat?c=${item.conversation_id}`}>{t("View session")}</Link>
+                  </Button>
+                ) : (
+                  <span className="text-muted-foreground text-xs">{t("Conversation deleted")}</span>
+                )}
+              </div>
+              {item.status === "completed" && item.summary ? (
+                <p className="whitespace-pre-wrap break-words text-sm">{item.summary}</p>
+              ) : null}
+              {item.error ? (
+                <p className="whitespace-pre-wrap break-words text-destructive text-sm">{item.error}</p>
+              ) : null}
+              {item.notes ? (
+                <p className="whitespace-pre-wrap break-words text-muted-foreground text-xs">
+                  {t("Notes: {notes}", { notes: item.notes })}
+                </p>
+              ) : null}
+              {item.status === "completed" && item.evidence ? (
+                <details className="min-w-0">
+                  <summary className="cursor-pointer text-sm">{t("Retest evidence")}</summary>
+                  <div className="mt-3 overflow-x-auto">
+                    <Markdown text={item.evidence} />
+                  </div>
+                </details>
+              ) : null}
+            </div>
+          ))
+        : null}
+    </>
+  );
+}
+
+export function FindingRetestPanel({
+  findingId,
+  findingName,
+  readOnly = false,
+  onCompleted,
+}: {
+  findingId: string;
+  findingName?: string;
+  readOnly?: boolean;
+  onCompleted?: () => void;
+}) {
+  const { items, error, load, running, addStarted } = useFindingRetests(findingId, onCompleted);
+  const [open, setOpen] = React.useState(false);
 
   return (
     <Card>
@@ -106,87 +207,89 @@ export function FindingRetestPanel({
         ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {t("Failed to load retest records: {error}", { error })}
-              <Button variant="outline" size="sm" onClick={() => void load()}>
-                {t("Retry")}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        {!error && items === null ? <Skeleton className="h-16 w-full" /> : null}
-        {!error && items?.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>{t("No retest records")}</EmptyTitle>
-              <EmptyDescription>
-                {t("Once the fix is deployed, start a retest to compare new and old evidence.")}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : null}
-        {!error && items
-          ? items.map((item) => (
-              <div key={item.id} className="flex min-w-0 flex-col gap-2 rounded-lg border p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge
-                    variant={item.status === "completed" && item.verdict === "reproduced" ? "destructive" : "secondary"}
-                  >
-                    {item.status === "completed" && item.verdict
-                      ? verdictLabels[item.verdict]
-                      : statusLabels[item.status]}
-                  </Badge>
-                  <span className="text-muted-foreground text-xs">
-                    #{item.id} · {new Date(item.created_at).toLocaleString(intlLocale)}
-                  </span>
-                  {item.conversation_id != null ? (
-                    <Button asChild variant="ghost" size="sm" className="ml-auto">
-                      <Link href={`/chat?c=${item.conversation_id}`}>{t("View session")}</Link>
-                    </Button>
-                  ) : (
-                    <span className="text-muted-foreground text-xs">{t("Conversation deleted")}</span>
-                  )}
-                </div>
-                {item.status === "completed" && item.summary ? (
-                  <p className="whitespace-pre-wrap break-words text-sm">{item.summary}</p>
-                ) : null}
-                {item.error ? (
-                  <p className="whitespace-pre-wrap break-words text-destructive text-sm">{item.error}</p>
-                ) : null}
-                {item.notes ? (
-                  <p className="whitespace-pre-wrap break-words text-muted-foreground text-xs">
-                    {t("Notes: {notes}", { notes: item.notes })}
-                  </p>
-                ) : null}
-                {item.status === "completed" && item.evidence ? (
-                  <details className="min-w-0">
-                    <summary className="cursor-pointer text-sm">{t("Retest evidence")}</summary>
-                    <div className="mt-3 overflow-x-auto">
-                      <Markdown text={item.evidence} />
-                    </div>
-                  </details>
-                ) : null}
-              </div>
-            ))
-          : null}
+        <RetestRecords items={items} error={error} load={load} />
       </CardContent>
       {open ? (
         <FindingRetestDialog
           findingId={findingId}
           findingName={findingName}
           onClose={() => setOpen(false)}
-          onStarted={(retest) => {
-            requestSeq.current++;
-            const rows = [retest, ...previousItems.current.filter((item) => item.id !== retest.id)];
-            previousItems.current = rows;
-            setItems(rows);
-            setError("");
-            void load();
-          }}
+          onStarted={addStarted}
         />
       ) : null}
     </Card>
+  );
+}
+
+// FindingRetestButton is the compact form for the finding detail header: a "Retest" button that opens the start dialog,
+// and a history button (only when there is history) that opens the records in a dialog instead of a card on the page.
+export function FindingRetestButton({
+  findingId,
+  findingName,
+  readOnly = false,
+  onCompleted,
+}: {
+  findingId: string;
+  findingName?: string;
+  readOnly?: boolean;
+  onCompleted?: () => void;
+}) {
+  const { items, error, load, running, addStarted } = useFindingRetests(findingId, onCompleted);
+  const [startOpen, setStartOpen] = React.useState(false);
+  const [historyOpen, setHistoryOpen] = React.useState(false);
+  const hasHistory = Boolean(error) || (items?.length ?? 0) > 0;
+
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        {hasHistory ? (
+          <Button variant="ghost" size="sm" onClick={() => setHistoryOpen(true)}>
+            <HistoryIcon data-icon="inline-start" />
+            {error ? t("Retest history") : t("Retest history ({count})", { count: items?.length ?? 0 })}
+          </Button>
+        ) : null}
+        {running?.conversation_id != null ? (
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/chat?c=${running.conversation_id}`} title={t("View the running retest session")}>
+              <Spinner data-icon="inline-start" aria-hidden="true" />
+              {t("Retesting")}
+            </Link>
+          </Button>
+        ) : null}
+        {!running && !readOnly ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setStartOpen(true)}
+            disabled={items === null || !!error}
+            title={t("Retest this vulnerability in a separate conversation")}
+          >
+            <RotateCcwIcon data-icon="inline-start" />
+            {t("Retest")}
+          </Button>
+        ) : null}
+      </div>
+      {startOpen ? (
+        <FindingRetestDialog
+          findingId={findingId}
+          findingName={findingName}
+          onClose={() => setStartOpen(false)}
+          onStarted={addStarted}
+        />
+      ) : null}
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t("Vulnerability retest")}</DialogTitle>
+            <DialogDescription>
+              {t("Verifies the current state in a separate session, keeping each retest's verdict and evidence.")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <RetestRecords items={items} error={error} load={load} />
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

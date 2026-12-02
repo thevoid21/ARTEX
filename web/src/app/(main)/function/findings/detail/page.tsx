@@ -8,8 +8,9 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeftIcon, ArrowUpRightIcon, ShieldAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { CollapsibleCard } from "@/components/collapsible-card";
 import { CopyButton } from "@/components/copy-button";
-import { FindingRetestPanel } from "@/components/finding-retest-panel";
+import { FindingRetestButton } from "@/components/finding-retest-panel";
 import { FindingTrafficPanel } from "@/components/finding-traffic-panel";
 import { Markdown } from "@/components/markdown";
 import { StatusBadge } from "@/components/status-badge";
@@ -18,12 +19,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQueryState } from "@/hooks/use-query-state";
 import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
+import { FINDING_STATUSES } from "@/lib/finding-statuses";
 import { findingReturnHref } from "@/lib/navigation";
 import { statusMeta } from "@/lib/status";
 import type { Finding, FindingReportState, FindingStatus, Severity } from "@/lib/types";
@@ -37,18 +38,6 @@ import {
 import { FindingLineageView } from "./lineage";
 
 const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
-const FINDING_STATUSES: FindingStatus[] = [
-  "pending",
-  "in_progress",
-  "confirmed",
-  "resolved",
-  "fixed",
-  "false_positive",
-  "ignored",
-  "duplicate",
-  "risk_accepted",
-];
-
 function fmtTime(ts: string) {
   return new Date(ts).toLocaleString(intlLocale);
 }
@@ -166,19 +155,23 @@ function FindingDetailInner() {
               <ArrowLeftIcon />
             </Link>
           </Button>
-          <ShieldAlertIcon className="size-4 text-muted-foreground" />
-          <h1 className="max-w-md truncate text-sm font-semibold" title={title}>
+          <ShieldAlertIcon className="size-4 shrink-0 text-muted-foreground" />
+          {/* The whole title, wrapping if needed. Severity, triage status, report stage and verification are not
+              repeated here: they are in the Status panel on the right. */}
+          <h1 className="min-w-0 flex-1 font-semibold text-sm leading-snug [overflow-wrap:anywhere]" title={title}>
             {title}
           </h1>
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">#{finding.id}</code>
-          <Separator orientation="vertical" className="mx-1 h-4" />
-          <StatusBadge domain="severity" value={finding.severity} dot />
-          <StatusBadge domain="finding" value={finding.status} dot />
-          <ReportStateBadge state={finding.report_state} />
-          <VerificationBadge finding={finding} />
           {finding.inherited && finding.source_task_id && (
             <Badge variant="outline">{t("Source task #{id} · read-only", { id: finding.source_task_id })}</Badge>
           )}
+          <FindingRetestButton
+            key={id}
+            findingId={id}
+            findingName={title}
+            readOnly={finding.inherited}
+            onCompleted={load}
+          />
         </div>
         <TabsList>
           <TabsTrigger value="overview">{t("Overview")}</TabsTrigger>
@@ -201,49 +194,7 @@ function FindingDetailInner() {
                   <p className="text-sm leading-relaxed whitespace-pre-wrap">{finding.summary || t("(no digest)")}</p>
                 </CardContent>
               </Card>
-              <FindingRetestPanel key={id} findingId={id} readOnly={finding.inherited} onCompleted={load} />
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-sm">{t("Evidence / PoC")}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {finding.evidence ? (
-                    <pre className="max-h-[46vh] overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-                      {finding.evidence}
-                    </pre>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">{t("(no evidence)")}</p>
-                  )}
-                </CardContent>
-              </Card>
-              {finding.counterevidence?.trim() && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">{t("Counterevidence")}</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap">{finding.counterevidence}</p>
-                  </CardContent>
-                </Card>
-              )}
-              {finding.confidence_rationale?.trim() && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-sm">{t("Confidence rationale")}</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap">{finding.confidence_rationale}</p>
-                  </CardContent>
-                </Card>
-              )}
-              <FindingTrafficPanel
-                key={id}
-                findingId={id}
-                contextTask={contextTaskId || undefined}
-                readOnly={finding.inherited}
-                onChanged={load}
-              />
-              {/* Below evidence: detailed report (rendered Markdown) */}
+              {/* The report is the main content, so it comes right after the digest. */}
               <Card>
                 <CardHeader className="flex-row items-center justify-between">
                   <CardTitle className="text-sm">{t("Detailed report")}</CardTitle>
@@ -264,6 +215,42 @@ function FindingDetailInner() {
                   )}
                 </CardContent>
               </Card>
+              <FindingTrafficPanel
+                key={id}
+                findingId={id}
+                contextTask={contextTaskId || undefined}
+                readOnly={finding.inherited}
+                onChanged={load}
+              />
+              {/* What the agent recorded when it reported the finding. Folded away: the report above is the readable
+                  version, and these stay one click away. Open by default only while there is no report yet, because
+                  then the evidence is the only proof on the page. */}
+              {(finding.evidence?.trim() ||
+                finding.counterevidence?.trim() ||
+                finding.confidence_rationale?.trim()) && (
+                <CollapsibleCard title={t("Agent notes")} defaultOpen={!finding.report}>
+                  {finding.evidence?.trim() && (
+                    <section className="flex flex-col gap-1.5">
+                      <h3 className="font-medium text-muted-foreground text-xs">{t("Evidence / PoC")}</h3>
+                      <pre className="max-h-[46vh] overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+                        {finding.evidence}
+                      </pre>
+                    </section>
+                  )}
+                  {finding.counterevidence?.trim() && (
+                    <section className="flex flex-col gap-1.5">
+                      <h3 className="font-medium text-muted-foreground text-xs">{t("Counterevidence")}</h3>
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap">{finding.counterevidence}</p>
+                    </section>
+                  )}
+                  {finding.confidence_rationale?.trim() && (
+                    <section className="flex flex-col gap-1.5">
+                      <h3 className="font-medium text-muted-foreground text-xs">{t("Confidence rationale")}</h3>
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap">{finding.confidence_rationale}</p>
+                    </section>
+                  )}
+                </CollapsibleCard>
+              )}
             </div>
 
             {/* Right column: status panel */}
@@ -272,13 +259,6 @@ function FindingDetailInner() {
                 <CardTitle className="text-sm">{t("Status")}</CardTitle>
               </CardHeader>
               <CardContent className="divide-y">
-                {/* Vulnerability ID */}
-                <FieldRow label={t("Vulnerability ID")}>
-                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                    #{finding.id}
-                  </code>
-                </FieldRow>
-
                 {/* Severity */}
                 <FieldRow label={t("Severity")}>
                   {finding.inherited ? (

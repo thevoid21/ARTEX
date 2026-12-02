@@ -14,7 +14,7 @@ test("preferences restore filters and view and mark hydration", () => {
   assert.equal(s.view, "grouped");
   assert.equal(s.filters.severity, "high");
   assert.equal(s.filters.sort, "time");
-  assert.equal(s.filters.status, "all");
+  assert.deepEqual(s.filters.status, []);
   assert.equal(s.preferencesHydrated, true);
   const empty = reduce([{ type: "preferencesRestored", filters: {} }]);
   assert.equal(empty.view, "flat");

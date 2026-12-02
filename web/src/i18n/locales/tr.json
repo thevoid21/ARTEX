@@ -2797,5 +2797,19 @@
   "Choose which pages appear in the sidebar. Hidden pages can still be opened through search or a direct link.": "Kenar çubuğunda hangi sayfaların görüneceğini seçin. Gizlenen sayfalar yine de arama veya doğrudan bağlantı ile açılabilir.",
   "Saved in this browser only; it does not sync with the account.": "Yalnızca bu tarayıcıda saklanır; hesapla eşitlenmez.",
   "Always shown": "Her zaman görünür",
-  "Show all": "Tümünü göster"
+  "Show all": "Tümünü göster",
+  "Columns": "Sütunlar",
+  "Show columns": "Sütunları göster",
+  "Hiding a column also hides its filter. Saved in this browser only.": "Bir sütunu gizlemek filtresini de gizler. Yalnızca bu tarayıcıda saklanır.",
+  "Retest history": "Yeniden test geçmişi",
+  "Retest history ({count})": "Yeniden test geçmişi ({count})",
+  "Agent notes": "Ajan notları",
+  "Filter by status": "Duruma göre filtrele",
+  "Filter by report stage": "Rapor aşamasına göre filtrele",
+  "Filter by verification": "Doğrulamaya göre filtrele",
+  "Filter by vulnerability type": "Zafiyet türüne göre filtrele",
+  "Filter by task": "Göreve göre filtrele",
+  "Search…": "Ara…",
+  "Search options": "Seçeneklerde ara",
+  "No matching options.": "Eşleşen seçenek yok."
 }
