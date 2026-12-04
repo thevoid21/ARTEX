@@ -23,6 +23,66 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
 
 ### Added
 
+- **Findings page: slimmer filter bar, filters no longer tied to columns** (2026-12-04). The count panel now does the
+  severity and status filtering (press a tile), so the toolbar keeps only what it cannot: Search, the **All tasks**
+  filter and the **By severity** sort, which are always on screen. The severity buttons and the Status, Verification and
+  Type dropdowns are removed. The Task filter used to vanish whenever the Task column was hidden in the Columns menu
+  (hiding a column hid its filter); that rule is gone, so hiding a column only hides the column and never changes or
+  hides a filter. Count-panel tiles stay clickable whichever columns are hidden. A saved Verification or Type filter from
+  before is ignored (it would otherwise stay active with no control to clear it). This replaces the "Hiding a column
+  also clears its filter" rule of the multi-select entry below; the API still accepts those filters.
+  - Code: `web/src/app/(main)/function/findings/page.tsx`, `web/src/lib/finding-columns.ts` (the column-to-filter rules
+    are removed), the reducer. Tests: `finding-columns.test.mjs` updated.
+
+- **Findings page: new count panel, no Report stage, no Fixed choice** (2026-12-04).
+  - **Count panel.** The seven separate cards (Total, Pending, Accepted, Critical, High, Medium, Low) are one panel: the
+    total, then the same findings split two ways. "By severity" (Critical, High, Medium, Low) and "By status" (Pending,
+    Confirmed, False positive, Duplicate) each show a proportional bar and a tile per value with its count and share.
+    "Accepted" is gone, replaced by Confirmed. An "Other" tile appears only when some findings have a status outside the
+    four (for example a Fixed set by a passed retest), so the tiles always add up to the total. Each tile is a filter
+    shortcut: press it to add that value to the list's filter, press again to remove it. A tile is inert while the column
+    that owns its filter is hidden, so a filter nobody can see is never switched on.
+  - **Report stage removed from the UI.** The Report column, its filter ("All report stages"), the bulk "Set report
+    stage" menu, the detail page's Report stage row and the Submitted/Accepted cards are gone. The detailed report text is
+    unchanged. The data and API keep `report_state` (nothing in the engine changes); a saved Report filter or hidden
+    "report" column from before is ignored.
+  - **Fixed is no longer a status choice** (row menu, bulk menu, filter, detail page, task tab). The choices are Pending,
+    Confirmed, False positive and Duplicate. A finding that already has Fixed (a passed retest sets it) keeps showing it.
+  - **Backend (small, additive).** `GET /api/exploration/findings/stats` also returns `confirmed`, `duplicate` and
+    `false_positive` counts. New archive snapshots record them too; a task archived before this change adds to the total
+    only (it lands in "Other"). The older `submitted` and `accepted` fields are still returned.
+  - Code: `web/src/components/finding-stats-panel.tsx`, `web/src/lib/finding-stats.ts` (pure, unit tested),
+    `db/findings.go`, `db/task_archives.go`. Tests: `test:finding-stats`, `TestFindingStatsCountsStatuses`; the column and
+    status tests were updated.
+
+- **A reason when a finding is marked False positive** (2026-12-04). Choosing False positive (the row menu, the finding's
+  detail page, the task's Findings tab, or the bulk menu on several rows) opens a dialog that asks why, for example what
+  you checked that showed it is not real. The reason is optional and Cancel leaves the status as it was. Duplicate
+  changes the status straight away, with no dialog. The detail page shows the reason in the status panel under Triage
+  status, with Edit (or Add a reason) to change it later without changing the status.
+  - **What agents see.** The reason is stored on the finding and copied onto the finding's exploration node, the copy
+    agents read. `list_findings` (and `list_task_findings`) carry it as `status_note`, and `node_detail` /
+    `get_task_node_detail` show it with the rest of the payload, so an agent that opens a dismissed finding sees why.
+  - **What agents learn.** When the RSI lessons are on (`ARTEX_RSI_LESSONS=shadow` or `inject`; off by default), the
+    negative lesson for the finding quotes the reason: `Do not re-report without new mechanics: <summary> (prior
+    false_positive: <reason>)`, cut at 120 characters. A changed reason is a different lesson, so the old one is withdrawn.
+    See `docs/rsi-lessons.md`.
+  - **Rules.** Moving the finding to any other status clears the reason, because it explained the old verdict.
+    Resubmitting the same status without a reason keeps it. A reason-only edit writes no status-change notification.
+    Capped at 1000 characters. The same field exists for every status in the API, so a Duplicate set through the API can
+    carry one too (and the detail page shows it); only False positive asks for it in the UI.
+  - **Backend (small, additive).** Migration `0027_finding_status_note.sql` adds `findings.status_note`. `PATCH
+    /api/exploration/findings/{id}` accepts `status_note` (alone, or with `status`), and the bulk status request
+    accepts one `status_note` for the whole batch (`updated` also counts findings whose reason changed).
+    `SetFindingStatusWithNotify` and `SetFindingStatusesWithNotify` are unchanged and call the new `...WithNoteNotify`
+    variants with no reason.
+  - **Tests.** Also fixed the merge tests added earlier: `DeleteTask` keeps standalone findings, so reruns on one
+    database left rows that broke `TestFindingCompanyScopeFilter`; those tests now delete their own findings.
+  - Code: `db/notification.go`, `db/findings.go`, `db/lessons.go`, `server/server.go`, `server/dto.go`,
+    `agent/tools.go`, `web/src/components/finding-status-note-dialog.tsx`, `web/src/lib/finding-status-note.ts`.
+    Tests: `db/finding_status_note_test.go`, `server/finding_status_note_test.go`,
+    `agent/tools_overview_test.go`, `test:finding-status-note`.
+
 - **Multi-select filters on the Findings list** (2026-12-02). Severity, Status, Report stage, Verification,
   Vulnerability type and Task each accept several values: a finding matches a filter when it has ANY of its values,
   and different filters are ANDed. Severity keeps its buttons (press several; "All" clears them); the others are

@@ -2812,5 +2812,17 @@
   "Filter by task": "按任务筛选",
   "Search…": "搜索…",
   "Search options": "搜索选项",
-  "No matching options.": "没有匹配的选项。"
+  "No matching options.": "没有匹配的选项。",
+  "Reason (optional)": "原因（可选）",
+  "Edit reason": "编辑原因",
+  "Reason saved": "原因已保存",
+  "Reason": "原因",
+  "No reason given": "未填写原因",
+  "Add a reason": "添加原因",
+  "Mark as false positive": "标记为误报",
+  "Mark {count} findings as false positive": "将 {count} 个发现标记为误报",
+  "Say why, for example what you checked that showed it is not real. The note is saved with the finding, and agents see it whenever they read the finding.": "请说明原因，例如你检查了什么而确认它并不真实。备注会随发现一起保存，智能体读取该发现时都会看到。",
+  "The payload is not reflected; the response is the same generic error page": "载荷没有被回显；响应始终是同一个通用错误页面",
+  "By status": "按状态",
+  "Saved in this browser only.": "仅保存在此浏览器中。"
 }

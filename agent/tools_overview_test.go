@@ -53,6 +53,24 @@ func TestCompactFindingIncludesStatus(t *testing.T) {
 	}
 }
 
+// The operator's reason for a status (why it is a duplicate) is what lets an agent stop
+// re-reporting the same thing, so list_findings must carry it, and only when there is one.
+func TestCompactFindingIncludesStatusNote(t *testing.T) {
+	payload, _ := json.Marshal(map[string]any{
+		"summary": "XSS on /search", "status": "duplicate", "status_note": "same root cause as #12",
+	})
+	m := compactFinding(&db.Node{ID: 9, State: "confirmed", Payload: payload})
+	if m["status_note"] != "same root cause as #12" {
+		t.Fatalf("status_note: %#v", m["status_note"])
+	}
+	for _, note := range []any{"", "   ", nil, 5} {
+		p, _ := json.Marshal(map[string]any{"summary": "x", "status": "duplicate", "status_note": note})
+		if _, ok := compactFinding(&db.Node{ID: 10, State: "confirmed", Payload: p})["status_note"]; ok {
+			t.Fatalf("status_note %#v should be omitted", note)
+		}
+	}
+}
+
 func TestGraphOverviewFindingListCarriesStatus(t *testing.T) {
 	s := guardTaskStore(t)
 	addGuardNode(t, s, db.KindFinding, map[string]any{"summary": "noise", "status": "false_positive"}, "confirmed")

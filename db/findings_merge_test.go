@@ -43,6 +43,11 @@ func newMergeTestEnv(t *testing.T) *mergeTestEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.DeleteTask(task.ID) })
+	// DeleteTask keeps standalone findings (with a NULL task) and these tests record
+	// findings with no assets, stored as JSON null. Left behind, they break the
+	// findings queries of a later run on the same database, so remove them first
+	// (cleanups run last-in-first-out, so this runs before DeleteTask).
+	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM findings WHERE task_id=$1`, task.ID) })
 	return &mergeTestEnv{d: d, task: task}
 }
 
@@ -179,6 +184,7 @@ func TestMergeFindingsRefusesUnsafeRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.d.DeleteTask(other.ID)
+	defer func() { _, _ = e.d.Exec(`DELETE FROM findings WHERE task_id=$1`, other.ID) }()
 
 	keep := e.finding(t, e.task, "keep", "high", "", nil)
 	same := e.finding(t, e.task, "same task", "high", "", nil)

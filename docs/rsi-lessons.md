@@ -56,7 +56,7 @@ Rules:
 |---|---|---|
 | finding `confirmed` / `resolved` / `fixed` | positive | `Confirmed <vulnclass>: <summary>` |
 | retest `reproduced` on such a finding | positive | `Reproduced <vulnclass> on retest: <summary>` |
-| finding `false_positive` / `duplicate` / `ignored` / `risk_accepted` | negative | `Do not re-report without new mechanics: <summary> (prior <status>)` |
+| finding `false_positive` / `duplicate` / `ignored` / `risk_accepted` | negative | `Do not re-report without new mechanics: <summary> (prior <status>)`, or `(prior <status>: <reason>)` when the operator gave a reason (`findings.status_note`, cut at 120 characters; changing the reason withdraws the finding from the old lesson) |
 | retest `fixed` / `inconclusive` on a `confirmed` / `resolved` / `fixed` finding | caution | `Recheck before reporting <vulnclass>: a prior retest was <verdict>` |
 
 Pending and in-progress findings produce nothing: there is no outcome yet.

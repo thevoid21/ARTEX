@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { CopyButton } from "@/components/copy-button";
 import { FindingRetestButton } from "@/components/finding-retest-panel";
+import { useFindingStatusNotePrompt } from "@/components/finding-status-note-dialog";
 import { FindingTrafficPanel } from "@/components/finding-traffic-panel";
 import { Markdown } from "@/components/markdown";
 import { StatusBadge } from "@/components/status-badge";
@@ -24,17 +25,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQueryState } from "@/hooks/use-query-state";
 import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
+import { noteAfterStatusChange, statusAsksForNote } from "@/lib/finding-status-note";
 import { FINDING_STATUSES } from "@/lib/finding-statuses";
 import { findingReturnHref } from "@/lib/navigation";
 import { statusMeta } from "@/lib/status";
-import type { Finding, FindingReportState, FindingStatus, Severity } from "@/lib/types";
+import type { Finding, FindingStatus, Severity } from "@/lib/types";
 
-import {
-  FINDING_REPORT_STATES,
-  REPORT_STATE_META,
-  ReportStateBadge,
-  VerificationBadge,
-} from "../_components/findings-table";
+import { VerificationBadge } from "../_components/findings-table";
 import { FindingLineageView } from "./lineage";
 
 const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
@@ -93,39 +90,45 @@ function FindingDetailInner() {
     [finding, id],
   );
 
+  const { ask: askStatusNote, dialog: statusNoteDialog } = useFindingStatusNotePrompt();
+
   const changeStatus = React.useCallback(
     async (next: FindingStatus) => {
       if (!finding || finding.inherited || next === finding.status) return;
+      let note: string | undefined;
+      if (statusAsksForNote(next)) {
+        const typed = await askStatusNote();
+        if (typed === null) return; // cancelled: leave the finding as it is
+        note = typed;
+      }
       const prev = finding.status;
-      setFinding({ ...finding, status: next });
+      const prevNote = finding.status_note;
+      setFinding({ ...finding, status: next, status_note: noteAfterStatusChange(finding, next, note) });
       try {
-        const updated = await api.setFindingStatus(id, next);
+        const updated = await api.setFindingStatus(id, next, note);
         setFinding(updated);
         toast.success(t('Status changed to "{label}"', { label: statusMeta("finding", next).label }));
       } catch (e) {
-        setFinding((cur) => (cur ? { ...cur, status: prev } : cur));
+        setFinding((cur) => (cur ? { ...cur, status: prev, status_note: prevNote } : cur));
         toast.error(t("Update failed: {error}", { error: (e as Error).message }));
       }
     },
-    [finding, id],
+    [askStatusNote, finding, id],
   );
 
-  const changeReportState = React.useCallback(
-    async (next: FindingReportState) => {
-      if (!finding || finding.inherited || next === (finding.report_state ?? "none")) return;
-      const prev = finding.report_state ?? "none";
-      setFinding({ ...finding, report_state: next });
-      try {
-        const updated = await api.setFindingReportState(id, next);
-        setFinding(updated);
-        toast.success(t('Report stage changed to "{label}"', { label: REPORT_STATE_META[next].label }));
-      } catch (e) {
-        setFinding((cur) => (cur ? { ...cur, report_state: prev } : cur));
-        toast.error(t("Update failed: {error}", { error: (e as Error).message }));
-      }
-    },
-    [finding, id],
-  );
+  // Edit the reason of the status the finding already has (no status change).
+  const editStatusNote = React.useCallback(async () => {
+    if (!finding || finding.inherited) return;
+    const typed = await askStatusNote({ mode: "edit", initial: finding.status_note ?? "" });
+    if (typed === null) return;
+    try {
+      const updated = await api.setFindingStatusNote(id, typed);
+      setFinding(updated);
+      toast.success(t("Reason saved"));
+    } catch (e) {
+      toast.error(t("Update failed: {error}", { error: (e as Error).message }));
+    }
+  }, [askStatusNote, finding, id]);
 
   if (!finding) {
     return (
@@ -146,6 +149,7 @@ function FindingDetailInner() {
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex flex-1 flex-col gap-0">
+      {statusNoteDialog}
       {/* Sticky header */}
       <header className="sticky top-0 z-10 flex flex-col gap-2 border-b bg-background/95 px-4 py-2.5 backdrop-blur lg:px-6">
         <div className="flex flex-wrap items-center gap-2">
@@ -303,29 +307,29 @@ function FindingDetailInner() {
                   )}
                 </FieldRow>
 
-                <FieldRow label={t("Report stage")}>
-                  {finding.inherited ? (
-                    <ReportStateBadge state={finding.report_state} />
-                  ) : (
-                    <Select
-                      value={finding.report_state ?? "none"}
-                      onValueChange={(v) => changeReportState(v as FindingReportState)}
-                    >
-                      <SelectTrigger size="sm" className="h-7 w-auto border-none px-1 shadow-none focus-visible:ring-0">
-                        <ReportStateBadge state={finding.report_state} />
-                      </SelectTrigger>
-                      <SelectContent position="popper" align="end">
-                        <SelectGroup>
-                          {FINDING_REPORT_STATES.map((st) => (
-                            <SelectItem key={st} value={st}>
-                              {REPORT_STATE_META[st].label}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  )}
-                </FieldRow>
+                {/* Why the status was chosen (why a false positive is not real). Agents read it on the finding. */}
+                {(finding.status_note?.trim() || (statusAsksForNote(finding.status) && !finding.inherited)) && (
+                  <FieldRow label={t("Reason")}>
+                    {finding.status_note?.trim() ? (
+                      <p className="whitespace-pre-wrap break-words text-muted-foreground text-xs">
+                        {finding.status_note}
+                      </p>
+                    ) : (
+                      <span className="text-muted-foreground text-xs">{t("No reason given")}</span>
+                    )}
+                    {!finding.inherited && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-1.5 text-xs"
+                        onClick={() => void editStatusNote()}
+                      >
+                        {finding.status_note?.trim() ? t("Edit") : t("Add a reason")}
+                      </Button>
+                    )}
+                  </FieldRow>
+                )}
 
                 {/* Verification: automated outcome; the note explains any state other than verified */}
                 {finding.verification_status && (

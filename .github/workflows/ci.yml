@@ -234,6 +234,8 @@ jobs:
       - run: npm run test:sidebar-visibility
       - run: npm run test:finding-columns
       - run: npm run test:multi-select
+      - run: npm run test:finding-status-note
+      - run: npm run test:finding-stats
       - run: npm run build:static
 
   python:

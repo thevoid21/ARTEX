@@ -41,6 +41,10 @@ type DBFinding struct {
 
 	Counterevidence     string // what was tested and did not work; optional, "" = not given
 	ConfidenceRationale string // why the conclusion holds; optional, "" = not given
+
+	// StatusNote is the operator's reason for the current Status (why it was marked
+	// duplicate, say). Cleared whenever the status changes; see SetFindingStatusNoteTx.
+	StatusNote string
 }
 
 // Finding triage states (findings.status).
@@ -134,7 +138,7 @@ const findingSelectCols = `f.id, f.task_id, f.node_id, f.vulnclass, COALESCE(f.n
 	       f.evidence, f.worker, f.asset_ids, COALESCE(f.status, 'pending'), COALESCE(f.report_state, 'none'), f.created_at,
 	       COALESCE(t.description, '') AS task_description, f.evidence_version, f.report_evidence_version,
 	       f.poe_level, COALESCE(f.verification_status, 'unverified'), COALESCE(f.verification_note, ''),
-	       f.counterevidence, f.confidence_rationale,
+	       f.counterevidence, f.confidence_rationale, COALESCE(f.status_note, ''),
  (SELECT count(*) FROM finding_traffic_bindings b WHERE b.finding_id=f.id)`
 
 // scanFindings materializes rows selected via findingSelectCols.
@@ -148,7 +152,7 @@ func scanFindings(rows interface {
 		f := &DBFinding{}
 		var aidsJSON string
 		if err := rows.Scan(&f.ID, &f.TaskID, &f.NodeID, &f.VulnClass, &f.Name, &f.Severity,
-			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.ReportState, &f.CreatedAt, &f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.TrafficCount); err != nil {
+			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.ReportState, &f.CreatedAt, &f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.StatusNote, &f.TrafficCount); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(aidsJSON), &f.AssetIDs)
@@ -671,7 +675,7 @@ func (d *DB) ListFindingsForExport(f FindingFilter, ids []int64) ([]*DBFinding, 
 		var aidsJSON string
 		if err := rows.Scan(&f.ID, &f.TaskID, &f.NodeID, &f.VulnClass, &f.Name, &f.Severity,
 			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.ReportState, &f.CreatedAt,
-			&f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.TrafficCount, &f.Report); err != nil {
+			&f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.StatusNote, &f.TrafficCount, &f.Report); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(aidsJSON), &f.AssetIDs)
@@ -684,16 +688,23 @@ func (d *DB) ListFindingsForExport(f FindingFilter, ids []int64) ([]*DBFinding, 
 // cards and vuln-class filter — computed server-side so it stays exact
 // regardless of pagination.
 type FindingStats struct {
-	Total       int                 `json:"total"`
-	Pending     int                 `json:"pending"`
-	Submitted   int                 `json:"submitted"`
-	Accepted    int                 `json:"accepted"`
-	Critical    int                 `json:"critical"`
-	High        int                 `json:"high"`
-	Medium      int                 `json:"medium"`
-	Low         int                 `json:"low"`
-	VulnClasses []string            `json:"vulnclasses"`
-	Tasks       []FindingTaskOption `json:"tasks"` // tasks that have findings (for the "by task" dropdown)
+	Total   int `json:"total"`
+	Pending int `json:"pending"`
+	// Per-status counts for the Findings page cards. Total minus the four statuses is
+	// "other" (fixed, resolved, ignored, risk accepted, in progress), which the page
+	// derives. An archived task's snapshot from before these fields existed adds to
+	// Total only.
+	Confirmed     int                 `json:"confirmed"`
+	Duplicate     int                 `json:"duplicate"`
+	FalsePositive int                 `json:"false_positive"`
+	Submitted     int                 `json:"submitted"`
+	Accepted      int                 `json:"accepted"`
+	Critical      int                 `json:"critical"`
+	High          int                 `json:"high"`
+	Medium        int                 `json:"medium"`
+	Low           int                 `json:"low"`
+	VulnClasses   []string            `json:"vulnclasses"`
+	Tasks         []FindingTaskOption `json:"tasks"` // tasks that have findings (for the "by task" dropdown)
 }
 
 // FindingTaskOption is one entry in the findings page's task filter: a task that
@@ -732,12 +743,15 @@ func (d *DB) FindingStatsForCompany(company string) (*FindingStats, error) {
 	err = d.QueryRow(`SELECT
 		COUNT(*),
 		COUNT(*) FILTER (WHERE f.status = 'pending'),
+		COUNT(*) FILTER (WHERE f.status = 'confirmed'),
+		COUNT(*) FILTER (WHERE f.status = 'duplicate'),
+		COUNT(*) FILTER (WHERE f.status = 'false_positive'),
 		COUNT(*) FILTER (WHERE f.report_state = 'submitted'),
 		COUNT(*) FILTER (WHERE f.report_state = 'accepted'),
 		COUNT(*) FILTER (WHERE f.severity = 'critical'),
 		COUNT(*) FILTER (WHERE f.severity = 'high'),
 		COUNT(*) FILTER (WHERE f.severity = 'medium'),
-		COUNT(*) FILTER (WHERE f.severity = 'low')`+from+where, args...).Scan(&st.Total, &st.Pending, &st.Submitted, &st.Accepted, &st.Critical, &st.High, &st.Medium, &st.Low)
+		COUNT(*) FILTER (WHERE f.severity = 'low')`+from+where, args...).Scan(&st.Total, &st.Pending, &st.Confirmed, &st.Duplicate, &st.FalsePositive, &st.Submitted, &st.Accepted, &st.Critical, &st.High, &st.Medium, &st.Low)
 	if err != nil {
 		return nil, err
 	}
@@ -792,6 +806,9 @@ func (d *DB) FindingStatsForCompany(company string) (*FindingStats, error) {
 		cold := aggregate.FindingStats
 		st.Total += cold.Total
 		st.Pending += cold.Pending
+		st.Confirmed += cold.Confirmed
+		st.Duplicate += cold.Duplicate
+		st.FalsePositive += cold.FalsePositive
 		st.Submitted += cold.Submitted
 		st.Accepted += cold.Accepted
 		st.Critical += cold.Critical
@@ -824,7 +841,7 @@ func (d *DB) GetFinding(id int64) (*DBFinding, error) {
 		WHERE f.id = $1`, id).Scan(
 		&f.ID, &f.TaskID, &f.NodeID, &f.VulnClass, &f.Name, &f.Severity,
 		&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.ReportState, &f.CreatedAt,
-		&f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.TrafficCount, &f.Report)
+		&f.TaskDescription, &f.EvidenceVersion, &f.ReportEvidenceVersion, &f.PoELevel, &f.VerificationStatus, &f.VerificationNote, &f.Counterevidence, &f.ConfidenceRationale, &f.StatusNote, &f.TrafficCount, &f.Report)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -892,7 +909,7 @@ func (d *DB) SetFindingStatus(id int64, status string) (int64, error) {
 	}
 	defer tx.Rollback()
 	var nodeID sql.NullInt64
-	err = tx.QueryRowContext(ctx, `UPDATE findings SET status=$1 WHERE id=$2 RETURNING node_id`, status, id).Scan(&nodeID)
+	err = tx.QueryRowContext(ctx, `UPDATE findings SET status=$1, status_note='' WHERE id=$2 RETURNING node_id`, status, id).Scan(&nodeID)
 	if err == sql.ErrNoRows {
 		return 0, nil
 	}
@@ -901,7 +918,7 @@ func (d *DB) SetFindingStatus(id int64, status string) (int64, error) {
 	}
 	if nodeID.Valid {
 		if _, err := tx.ExecContext(ctx, `UPDATE exploration_nodes
-			SET payload = jsonb_set(payload, '{status}', to_jsonb($1::text))
+			SET payload = jsonb_set(payload, '{status}', to_jsonb($1::text)) - 'status_note'
 			WHERE id = $2`, status, nodeID.Int64); err != nil {
 			return 0, err
 		}

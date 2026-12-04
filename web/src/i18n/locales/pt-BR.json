@@ -2812,5 +2812,17 @@
   "Filter by task": "Filtrar por tarefa",
   "Search…": "Buscar…",
   "Search options": "Buscar opções",
-  "No matching options.": "Nenhuma opção correspondente."
+  "No matching options.": "Nenhuma opção correspondente.",
+  "Reason (optional)": "Motivo (opcional)",
+  "Edit reason": "Editar motivo",
+  "Reason saved": "Motivo salvo",
+  "Reason": "Motivo",
+  "No reason given": "Nenhum motivo informado",
+  "Add a reason": "Adicionar motivo",
+  "Mark as false positive": "Marcar como falso positivo",
+  "Mark {count} findings as false positive": "Marcar {count} achados como falsos positivos",
+  "Say why, for example what you checked that showed it is not real. The note is saved with the finding, and agents see it whenever they read the finding.": "Diga o motivo, por exemplo o que você verificou que mostrou que ele não é real. A nota é salva com o achado, e os agentes a veem sempre que leem o achado.",
+  "The payload is not reflected; the response is the same generic error page": "O payload não é refletido; a resposta é sempre a mesma página de erro genérica",
+  "By status": "Por status",
+  "Saved in this browser only.": "Salvo apenas neste navegador."
 }

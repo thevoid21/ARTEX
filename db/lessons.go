@@ -37,6 +37,10 @@ const (
 	lessonCueMax    = 160
 	lessonActionMax = 320
 	lessonDetailMax = 200
+	// lessonNoteMax caps the operator's reason quoted inside a negative lesson. The
+	// action is capped at lessonActionMax, and the summary it describes must keep
+	// room, so the reason is cut well short of FindingStatusNoteMax.
+	lessonNoteMax = 120
 )
 
 func lessonText(s string, limit int) string {
@@ -170,17 +174,18 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 	// failed or stopped retest can carry a staged verdict that never finished.
 	// Buffer rows before writing so a single-connection *sql.Tx is never busy.
 	type findingRow struct {
-		findingID int64
-		vulnclass string
-		name      string
-		summary   string
-		severity  string
-		status    string
-		retestID  int64
-		verdict   string
+		findingID  int64
+		vulnclass  string
+		name       string
+		summary    string
+		severity   string
+		status     string
+		statusNote string
+		retestID   int64
+		verdict    string
 	}
 	rows, err := q.QueryContext(ctx, `
-		SELECT f.id, f.vulnclass, f.name, f.summary, f.severity, f.status,
+		SELECT f.id, f.vulnclass, f.name, f.summary, f.severity, f.status, COALESCE(f.status_note,''),
 		       COALESCE(r.id,0), COALESCE(r.verdict,'')
 		FROM findings f
 		LEFT JOIN LATERAL (
@@ -196,7 +201,7 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 	var findings []findingRow
 	for rows.Next() {
 		var fr findingRow
-		if err := rows.Scan(&fr.findingID, &fr.vulnclass, &fr.name, &fr.summary, &fr.severity, &fr.status, &fr.retestID, &fr.verdict); err != nil {
+		if err := rows.Scan(&fr.findingID, &fr.vulnclass, &fr.name, &fr.summary, &fr.severity, &fr.status, &fr.statusNote, &fr.retestID, &fr.verdict); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -212,6 +217,7 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 	for _, fr := range findings {
 		findingID, vulnclass, name, summary, severity, status, retestID, verdict :=
 			fr.findingID, fr.vulnclass, fr.name, fr.summary, fr.severity, fr.status, fr.retestID, fr.verdict
+		statusNote := lessonText(fr.statusNote, lessonNoteMax)
 		cue := lessonText(vulnclass, lessonCueMax)
 		if cue == "" {
 			cue = lessonText(name, lessonCueMax)
@@ -285,7 +291,14 @@ func extractLessonsForTaskQ(ctx context.Context, q sqlExecQuerier, taskID int64)
 			// suffix, a long summary gives every negative status the same action
 			// and the same dedupe key.
 			prefix := "Do not re-report without new mechanics: "
-			suffix := " (prior " + status + ")"
+			// The operator's reason (why it was a duplicate, say) rides in the suffix,
+			// so it survives the cut applied to the summary and a changed reason is a
+			// different action, which withdraws the finding from the old lesson.
+			suffix := " (prior " + status
+			if statusNote != "" {
+				suffix += ": " + statusNote
+			}
+			suffix += ")"
 			room := lessonActionMax - utf8.RuneCountInString(prefix) - utf8.RuneCountInString(suffix)
 			action := prefix + lessonText(label, room) + suffix
 			if err := retractLessonEvidenceQ(ctx, q, "finding", findingID, "negative", lessonText(action, lessonActionMax)); err != nil {

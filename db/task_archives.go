@@ -792,6 +792,9 @@ FROM skill_usage WHERE (task_id=$1 OR exploration_id=$2) AND NOT found GROUP BY 
 		{"findings", `SELECT COALESCE(jsonb_object_agg(name,n),'{}'::jsonb) FROM (SELECT COALESCE(NULLIF(severity,''),'unknown') name,count(*) n FROM findings WHERE task_id=$1 GROUP BY severity) x`, []any{taskID}},
 		{"finding_stats", `SELECT jsonb_build_object(
  'total',count(*),'pending',count(*) FILTER (WHERE status='pending'),
+ 'confirmed',count(*) FILTER (WHERE status='confirmed'),
+ 'duplicate',count(*) FILTER (WHERE status='duplicate'),
+ 'false_positive',count(*) FILTER (WHERE status='false_positive'),
  'submitted',count(*) FILTER (WHERE report_state='submitted'),
  'accepted',count(*) FILTER (WHERE report_state='accepted'),
  'critical',count(*) FILTER (WHERE severity='critical'),'high',count(*) FILTER (WHERE severity='high'),

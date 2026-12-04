@@ -501,6 +501,16 @@ func assetDisplayName(typ, domain, ip, url, appName, bundleID string) string {
 //     notes on RecordNotificationEventTx), so when notified=false the status change has
 //     already succeeded and the caller must not report an error for it.
 func (d *DB) SetFindingStatusWithNotify(ctx context.Context, id int64, status string) (from string, found bool, notified bool, err error) {
+	return d.SetFindingStatusWithNoteNotify(ctx, id, status, nil)
+}
+
+// SetFindingStatusWithNoteNotify is SetFindingStatusWithNotify plus the operator's
+// reason for the status. note==nil leaves the stored note alone (it is still
+// cleared when the status changes); a non-nil note replaces it, "" removing it. A
+// note change on an unchanged status writes no notification event, the same
+// no-push-noise rule as an unchanged status, but it does refresh the lessons built
+// from the finding, because the lesson text quotes the note.
+func (d *DB) SetFindingStatusWithNoteNotify(ctx context.Context, id int64, status string, note *string) (from string, found bool, notified bool, err error) {
 	err = d.WithEvidenceTx(ctx, func(tx *sql.Tx) error {
 		var changed bool
 		var txErr error
@@ -508,7 +518,13 @@ func (d *DB) SetFindingStatusWithNotify(ctx context.Context, id int64, status st
 		if txErr != nil {
 			return txErr
 		}
-		if found && changed {
+		noteChanged := false
+		if found && note != nil {
+			if _, noteChanged, txErr = SetFindingStatusNoteTx(ctx, tx, id, *note); txErr != nil {
+				return txErr
+			}
+		}
+		if found && (changed || noteChanged) {
 			return syncLessonsForFindingTx(ctx, tx, id)
 		}
 		return nil
@@ -526,6 +542,9 @@ type FindingStatusBatchResult struct {
 	Found    bool   `json:"found"`
 	Changed  bool   `json:"changed"`
 	Notified bool   `json:"notified"`
+	// NoteChanged is true when the status reason was written or removed. A batch that
+	// only adds a reason to findings already in that status has Changed=false.
+	NoteChanged bool `json:"note_changed,omitempty"`
 }
 
 // SetFindingStatusesWithNotify updates several findings to the same status in one
@@ -534,20 +553,32 @@ type FindingStatusBatchResult struct {
 // batch back. Notification semantics stay identical to the single-row path: one
 // delivery event per finding whose status actually changed, none for a no-op.
 func (d *DB) SetFindingStatusesWithNotify(ctx context.Context, ids []int64, status string) ([]FindingStatusBatchResult, error) {
+	return d.SetFindingStatusesWithNoteNotify(ctx, ids, status, nil)
+}
+
+// SetFindingStatusesWithNoteNotify is SetFindingStatusesWithNotify with one reason
+// applied to every finding in the batch; note follows the single-row rules above.
+func (d *DB) SetFindingStatusesWithNoteNotify(ctx context.Context, ids []int64, status string, note *string) ([]FindingStatusBatchResult, error) {
 	out := make([]FindingStatusBatchResult, 0, len(ids))
 	err := d.WithEvidenceTx(ctx, func(tx *sql.Tx) error {
-		changedIDs := make([]int64, 0, len(ids))
+		touchedIDs := make([]int64, 0, len(ids))
 		for _, id := range ids {
 			from, found, changed, notified, err := SetFindingStatusTx(ctx, tx, id, status)
 			if err != nil {
 				return err
 			}
-			if changed {
-				changedIDs = append(changedIDs, id)
+			noteChanged := false
+			if found && note != nil {
+				if _, noteChanged, err = SetFindingStatusNoteTx(ctx, tx, id, *note); err != nil {
+					return err
+				}
 			}
-			out = append(out, FindingStatusBatchResult{ID: id, From: from, Found: found, Changed: changed, Notified: notified})
+			if changed || noteChanged {
+				touchedIDs = append(touchedIDs, id)
+			}
+			out = append(out, FindingStatusBatchResult{ID: id, From: from, Found: found, Changed: changed, Notified: notified, NoteChanged: noteChanged})
 		}
-		return syncLessonsForFindingsTx(ctx, tx, changedIDs)
+		return syncLessonsForFindingsTx(ctx, tx, touchedIDs)
 	})
 	if err != nil {
 		return nil, err
@@ -658,12 +689,12 @@ FROM findings WHERE id=$1 FOR UPDATE`, id).
 		// idempotent replays must not produce push noise.
 		return from, true, false, false, nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE findings SET status=$2 WHERE id=$1`, id, status); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE findings SET status=$2, status_note='' WHERE id=$1`, id, status); err != nil {
 		return from, true, false, false, err
 	}
 	if nodeID.Valid {
 		if _, err := tx.ExecContext(ctx, `UPDATE exploration_nodes
-			SET payload = jsonb_set(payload, '{status}', to_jsonb($1::text))
+			SET payload = jsonb_set(payload, '{status}', to_jsonb($1::text)) - 'status_note'
 			WHERE id = $2`, status, nodeID.Int64); err != nil {
 			return from, true, false, false, err
 		}
@@ -688,6 +719,75 @@ FROM findings WHERE id=$1 FOR UPDATE`, id).
 		ToStatus:   status,
 	})
 	return from, true, true, notified, nil
+}
+
+// FindingStatusNoteMax caps the operator's reason for a status. It is read by
+// agents as part of the finding, so it stays a short note, not a report.
+const FindingStatusNoteMax = 1000
+
+// CleanFindingStatusNote trims a reason and cuts it at FindingStatusNoteMax runes.
+func CleanFindingStatusNote(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > FindingStatusNoteMax {
+		s = strings.TrimSpace(string(r[:FindingStatusNoteMax]))
+	}
+	return s
+}
+
+// SetFindingStatusNoteTx sets (or, with "", removes) the reason for a finding's
+// current status inside the caller's transaction, and mirrors it onto the finding
+// node's payload under "status_note" so agents reading the node see it. It
+// reports whether anything changed; a missing finding changes nothing.
+func SetFindingStatusNoteTx(ctx context.Context, tx *sql.Tx, id int64, note string) (found, changed bool, err error) {
+	note = CleanFindingStatusNote(note)
+	var (
+		nodeID sql.NullInt64
+		old    string
+	)
+	scanErr := tx.QueryRowContext(ctx, `SELECT node_id, status_note FROM findings WHERE id=$1 FOR UPDATE`, id).Scan(&nodeID, &old)
+	if scanErr == sql.ErrNoRows {
+		return false, false, nil
+	}
+	if scanErr != nil {
+		return false, false, scanErr
+	}
+	if old == note {
+		return true, false, nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE findings SET status_note=$2 WHERE id=$1`, id, note); err != nil {
+		return true, false, err
+	}
+	if nodeID.Valid {
+		if note == "" {
+			_, err = tx.ExecContext(ctx, `UPDATE exploration_nodes SET payload = payload - 'status_note' WHERE id = $1`, nodeID.Int64)
+		} else {
+			_, err = tx.ExecContext(ctx, `UPDATE exploration_nodes
+				SET payload = jsonb_set(payload, '{status_note}', to_jsonb($1::text))
+				WHERE id = $2`, note, nodeID.Int64)
+		}
+		if err != nil {
+			return true, false, err
+		}
+	}
+	return true, true, nil
+}
+
+// SetFindingStatusNote changes only the reason of a finding's current status, with
+// no status change and so no notification event. The lessons built from the finding
+// are refreshed in the same transaction because they quote the note.
+func (d *DB) SetFindingStatusNote(ctx context.Context, id int64, note string) (found bool, err error) {
+	err = d.WithEvidenceTx(ctx, func(tx *sql.Tx) error {
+		var changed bool
+		var txErr error
+		if found, changed, txErr = SetFindingStatusNoteTx(ctx, tx, id, note); txErr != nil {
+			return txErr
+		}
+		if changed {
+			return syncLessonsForFindingTx(ctx, tx, id)
+		}
+		return nil
+	})
+	return found, err
 }
 
 // NotificationStats is the overview counter row at the top of the notification page.

@@ -32,7 +32,9 @@
     "test:http-href": "node --test src/lib/http-href.test.mjs",
     "test:sidebar-visibility": "node --import ./scripts/register-alias.mjs --test src/lib/sidebar-visibility.test.mjs",
     "test:finding-columns": "node --import ./scripts/register-alias.mjs --test src/lib/finding-columns.test.mjs",
-    "test:multi-select": "node --test src/lib/multi-select.test.mjs"
+    "test:multi-select": "node --test src/lib/multi-select.test.mjs",
+    "test:finding-status-note": "node --test src/lib/finding-status-note.test.mjs",
+    "test:finding-stats": "node --test src/lib/finding-stats.test.mjs"
   },
   "lint-staged": {
     "*.{js,ts,jsx,tsx}": ["biome check --write --no-errors-on-unmatched"]

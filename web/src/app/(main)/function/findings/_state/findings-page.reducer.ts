@@ -21,11 +21,9 @@ import type {
   Finding,
   FindingAssetNode,
   FindingGroup,
-  FindingReportState,
   FindingStats,
   FindingStatus,
   Severity,
-  VerificationStatus,
 } from "@/lib/types";
 
 import type { FindingEdit, FindingReport } from "../_components/findings-table";
@@ -93,9 +91,6 @@ export type FindingsFilters = {
   // are ANDed. Lists are kept in option order so the same selection always produces the same request.
   severity: Severity[];
   status: FindingStatus[];
-  reportState: FindingReportState[];
-  verificationStatus: VerificationStatus[];
-  vulnclass: string[];
   task: string[];
   sort: FindingSort;
   /** Raw search box value, updated on every keystroke. */
@@ -237,9 +232,6 @@ export function createInitialFindingsPageState(): FindingsPageState {
     filters: {
       severity: [],
       status: [],
-      reportState: [],
-      verificationStatus: [],
-      vulnclass: [],
       task: [],
       sort: "severity",
       search: "",

@@ -41,14 +41,7 @@ import { type FindingColumn, findingTableColumnCount } from "@/lib/finding-colum
 import { FINDING_STATUSES } from "@/lib/finding-statuses";
 import { formatShortDateTime } from "@/lib/format";
 import { statusMeta, type Tone, toneClasses } from "@/lib/status";
-import type {
-  ActiveFindingRetest,
-  Finding,
-  FindingReportState,
-  FindingStatus,
-  Severity,
-  VerificationStatus,
-} from "@/lib/types";
+import type { ActiveFindingRetest, Finding, FindingStatus, Severity, VerificationStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const SEVERITIES: Severity[] = ["critical", "high", "medium", "low"];
@@ -62,31 +55,6 @@ export const VERIFICATION_STATUSES: VerificationStatus[] = [
   "not_assessed",
   "false_positive",
 ];
-
-export const FINDING_REPORT_STATES: FindingReportState[] = ["none", "submitted", "accepted", "rejected", "duplicate"];
-
-export const REPORT_STATE_META: Record<FindingReportState, { label: string; tone: Tone }> = {
-  none: { label: t("Not submitted"), tone: "slate" },
-  submitted: { label: t("Submitted"), tone: "amber" },
-  accepted: { label: t("Accepted"), tone: "green" },
-  rejected: { label: t("Rejected"), tone: "red" },
-  duplicate: { label: t("Duplicate report"), tone: "neutral" },
-};
-
-export function ReportStateBadge({ state }: { state?: FindingReportState }) {
-  const value = state ?? "none";
-  const meta = REPORT_STATE_META[value] ?? REPORT_STATE_META.none;
-  return (
-    <span
-      className={cn(
-        "inline-flex w-fit items-center whitespace-nowrap rounded-md border px-2 py-0.5 font-medium text-xs",
-        toneClasses[meta.tone],
-      )}
-    >
-      {meta.label}
-    </span>
-  );
-}
 
 // Verification outcome → label/tone, on the same tone tokens StatusBadge uses.
 export const VERIFICATION_META: Record<VerificationStatus, { label: string; tone: Tone }> = {
@@ -158,7 +126,6 @@ interface FindingsTableProps {
   saving: boolean;
   onSave: (finding: Finding) => void;
   onStatusChange: (finding: Finding, next: FindingStatus) => void;
-  onReportStateChange: (finding: Finding, next: FindingReportState) => void;
   onRetest: (finding: Finding) => void;
   activeRetests: Record<string, ActiveFindingRetest>;
   onDeepen: (finding: Finding) => void;
@@ -184,7 +151,6 @@ export function FindingsTable({
   saving,
   onSave,
   onStatusChange,
-  onReportStateChange,
   onRetest,
   activeRetests,
   onDeepen,
@@ -205,7 +171,7 @@ export function FindingsTable({
 
   return (
     /* Fixed column widths keep expanded content from stretching the table; narrow screens scroll horizontally inside the table only. */
-    <Table className={cn("table-fixed", hiddenColumns.size === 0 ? "min-w-[68rem]" : "min-w-[44rem]")}>
+    <Table className={cn("table-fixed", hiddenColumns.size === 0 ? "min-w-[60rem]" : "min-w-[44rem]")}>
       <TableHeader>
         <TableRow>
           <TableHead className="w-8">
@@ -220,7 +186,6 @@ export function FindingsTable({
           <TableHead>{t("Vulnerability")}</TableHead>
           {show("asset") && <TableHead className="w-44">{t("Asset")}</TableHead>}
           {show("status") && <TableHead className="w-28">{t("Status")}</TableHead>}
-          {show("report") && <TableHead className="w-36">{t("Report")}</TableHead>}
           {show("task") && <TableHead className="w-32">{t("Task")}</TableHead>}
           {show("time") && <TableHead className="w-24">{t("Time")}</TableHead>}
           <TableHead className="w-48">{t("Actions")}</TableHead>
@@ -327,32 +292,6 @@ export function FindingsTable({
                       </Select>
                     ) : (
                       <StatusBadge domain="finding" value={f.status} dot />
-                    )}
-                  </TableCell>
-                )}
-                {show("report") && (
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    {f.finding_id ? (
-                      <Select
-                        value={f.report_state ?? "none"}
-                        onValueChange={(v) => onReportStateChange(f, v as FindingReportState)}
-                      >
-                        <SelectTrigger
-                          size="sm"
-                          className="h-7 w-full border-none px-1 shadow-none focus-visible:ring-0"
-                        >
-                          <ReportStateBadge state={f.report_state} />
-                        </SelectTrigger>
-                        <SelectContent position="popper" align="end">
-                          {FINDING_REPORT_STATES.map((st) => (
-                            <SelectItem key={st} value={st}>
-                              {REPORT_STATE_META[st].label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    ) : (
-                      <ReportStateBadge state={f.report_state} />
                     )}
                   </TableCell>
                 )}

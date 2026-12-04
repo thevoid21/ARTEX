@@ -2812,5 +2812,17 @@
   "Filter by task": "Göreve göre filtrele",
   "Search…": "Ara…",
   "Search options": "Seçeneklerde ara",
-  "No matching options.": "Eşleşen seçenek yok."
+  "No matching options.": "Eşleşen seçenek yok.",
+  "Reason (optional)": "Neden (isteğe bağlı)",
+  "Edit reason": "Nedeni düzenle",
+  "Reason saved": "Neden kaydedildi",
+  "Reason": "Neden",
+  "No reason given": "Neden belirtilmedi",
+  "Add a reason": "Neden ekle",
+  "Mark as false positive": "Yanlış pozitif olarak işaretle",
+  "Mark {count} findings as false positive": "{count} bulguyu yanlış pozitif olarak işaretle",
+  "Say why, for example what you checked that showed it is not real. The note is saved with the finding, and agents see it whenever they read the finding.": "Nedenini yazın, örneğin gerçek olmadığını gösteren neyi kontrol ettiğinizi. Not bulguyla birlikte kaydedilir ve ajanlar bulguyu okuduklarında onu görür.",
+  "The payload is not reflected; the response is the same generic error page": "Payload yansımıyor; yanıt her seferinde aynı genel hata sayfası",
+  "By status": "Duruma göre",
+  "Saved in this browser only.": "Yalnızca bu tarayıcıda kaydedilir."
 }

@@ -2812,5 +2812,17 @@
   "Filter by task": "Lọc theo tác vụ",
   "Search…": "Tìm kiếm…",
   "Search options": "Tìm trong các tùy chọn",
-  "No matching options.": "Không có tùy chọn phù hợp."
+  "No matching options.": "Không có tùy chọn phù hợp.",
+  "Reason (optional)": "Lý do (không bắt buộc)",
+  "Edit reason": "Chỉnh sửa lý do",
+  "Reason saved": "Đã lưu lý do",
+  "Reason": "Lý do",
+  "No reason given": "Chưa có lý do",
+  "Add a reason": "Thêm lý do",
+  "Mark as false positive": "Đánh dấu là dương tính giả",
+  "Mark {count} findings as false positive": "Đánh dấu {count} phát hiện là dương tính giả",
+  "Say why, for example what you checked that showed it is not real. The note is saved with the finding, and agents see it whenever they read the finding.": "Hãy nêu lý do, ví dụ bạn đã kiểm tra điều gì cho thấy nó không có thật. Ghi chú được lưu cùng phát hiện, và các agent sẽ thấy nó mỗi khi đọc phát hiện này.",
+  "The payload is not reflected; the response is the same generic error page": "Payload không được phản chiếu; phản hồi luôn là cùng một trang lỗi chung",
+  "By status": "Theo trạng thái",
+  "Saved in this browser only.": "Chỉ lưu trong trình duyệt này."
 }

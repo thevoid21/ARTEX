@@ -2745,6 +2745,7 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Status      *string `json:"status"`
+		StatusNote  *string `json:"status_note"` // operator's reason for the status; "" removes it
 		ReportState *string `json:"report_state"`
 		Severity    *string `json:"severity"`
 		Name        *string `json:"name"`
@@ -2754,8 +2755,8 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad json: "+err.Error())
 		return
 	}
-	if body.Status == nil && body.ReportState == nil && body.Severity == nil && body.Name == nil && body.VulnClass == nil {
-		writeErr(w, 400, "nothing to update: provide status/severity/name/vulnclass/report_state")
+	if body.Status == nil && body.StatusNote == nil && body.ReportState == nil && body.Severity == nil && body.Name == nil && body.VulnClass == nil {
+		writeErr(w, 400, "nothing to update: provide status/status_note/severity/name/vulnclass/report_state")
 		return
 	}
 	if body.Status != nil {
@@ -2766,7 +2767,7 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 		// Use the notifying variant: the status update and the "status-change push event" land in the same transaction,
 		// avoiding a window where the status changed but the push event was lost. Event-registration failure does not affect the status update,
 		// so it is only logged, not reported to the caller.
-		from, found, notified, err := s.m.pg.SetFindingStatusWithNotify(r.Context(), id, *body.Status)
+		from, found, notified, err := s.m.pg.SetFindingStatusWithNoteNotify(r.Context(), id, *body.Status, body.StatusNote)
 		if err != nil {
 			writeErr(w, 500, err.Error())
 			return
@@ -2777,6 +2778,17 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 		}
 		if !notified && from != *body.Status {
 			log.Printf("[notify] status-change event not registered finding=%d %s→%s (status was updated)", id, from, *body.Status)
+		}
+	} else if body.StatusNote != nil {
+		// A reason edited on its own belongs to whatever status the finding has now.
+		found, err := s.m.pg.SetFindingStatusNote(r.Context(), id, *body.StatusNote)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		if !found {
+			writeErr(w, 404, "finding not found")
+			return
 		}
 	}
 	if body.ReportState != nil {
@@ -2856,6 +2868,7 @@ func (s *Server) bulkPatchFindingStatus(w http.ResponseWriter, r *http.Request) 
 	var body struct {
 		IDs    []int64 `json:"ids"`
 		Status string  `json:"status"`
+		Note   *string `json:"status_note"` // one reason for every finding in the batch; nil keeps notes as they are
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, 400, "bad json: "+err.Error())
@@ -2870,14 +2883,14 @@ func (s *Server) bulkPatchFindingStatus(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 400, "no finding ids")
 		return
 	}
-	results, err := s.m.pg.SetFindingStatusesWithNotify(r.Context(), ids, body.Status)
+	results, err := s.m.pg.SetFindingStatusesWithNoteNotify(r.Context(), ids, body.Status, body.Note)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
 	updated, missing := 0, 0
 	for _, res := range results {
-		if res.Changed {
+		if res.Changed || res.NoteChanged {
 			updated++
 		}
 		if !res.Found {

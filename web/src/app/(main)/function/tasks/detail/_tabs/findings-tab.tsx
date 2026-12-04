@@ -7,12 +7,14 @@ import Link from "next/link";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { useFindingStatusNotePrompt } from "@/components/finding-status-note-dialog";
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { intlLocale, t } from "@/i18n";
 import { api } from "@/lib/api";
+import { noteAfterStatusChange, statusAsksForNote } from "@/lib/finding-status-note";
 import { FINDING_STATUSES } from "@/lib/finding-statuses";
 import { setVisibleInterval } from "@/lib/polling";
 import { useStoredSortPreference } from "@/lib/sort-preference";
@@ -157,18 +159,31 @@ export function FindingsTab({ taskId }: { taskId: string }) {
     };
   }, [taskId]);
 
-  const onStatus = React.useCallback(async (f: Finding, next: FindingStatus) => {
-    if (f.inherited || !f.finding_id || next === f.status) return;
-    const prev = f.status;
-    setFindings((cur) => cur.map((x) => (x.id === f.id ? { ...x, status: next } : x)));
-    try {
-      await api.setFindingStatus(f.finding_id, next);
-      toast.success(t('Marked as "{status}"', { status: statusMeta("finding", next).label }));
-    } catch (e) {
-      setFindings((cur) => cur.map((x) => (x.id === f.id ? { ...x, status: prev } : x)));
-      toast.error(t("Update failed: {error}", { error: (e as Error).message }));
-    }
-  }, []);
+  const { ask: askStatusNote, dialog: statusNoteDialog } = useFindingStatusNotePrompt();
+
+  const onStatus = React.useCallback(
+    async (f: Finding, next: FindingStatus) => {
+      if (f.inherited || !f.finding_id || next === f.status) return;
+      let note: string | undefined;
+      if (statusAsksForNote(next)) {
+        const typed = await askStatusNote();
+        if (typed === null) return; // cancelled: leave the finding as it is
+        note = typed;
+      }
+      const prev = f.status;
+      const prevNote = f.status_note;
+      const nextNote = noteAfterStatusChange(f, next, note);
+      setFindings((cur) => cur.map((x) => (x.id === f.id ? { ...x, status: next, status_note: nextNote } : x)));
+      try {
+        await api.setFindingStatus(f.finding_id, next, note);
+        toast.success(t('Marked as "{status}"', { status: statusMeta("finding", next).label }));
+      } catch (e) {
+        setFindings((cur) => cur.map((x) => (x.id === f.id ? { ...x, status: prev, status_note: prevNote } : x)));
+        toast.error(t("Update failed: {error}", { error: (e as Error).message }));
+      }
+    },
+    [askStatusNote],
+  );
 
   const items = findings
     .filter((f) => f.task_id === taskId || f.inherited)
@@ -180,6 +195,7 @@ export function FindingsTab({ taskId }: { taskId: string }) {
 
   return (
     <Card className="overflow-hidden py-0">
+      {statusNoteDialog}
       <CardContent className="px-0">
         <div className="flex items-center border-b px-4 py-2 text-xs text-muted-foreground">
           <span className="min-w-0 flex-1">{t("Vulnerabilities")}</span>

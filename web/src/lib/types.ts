@@ -514,6 +514,7 @@ export interface Finding {
   poe_level?: number; // proof-of-exploitation level (3 or 4 when verified); 0 = none declared
   verification_status?: VerificationStatus; // automated verification outcome (S1)
   verification_note?: string; // why the status was reached; empty when verified
+  status_note?: string; // operator's reason for the triage status (e.g. why it is a duplicate); cleared when the status changes
   counterevidence?: string; // what was tested and did not work; optional, omitted when empty
   confidence_rationale?: string; // why the conclusion holds; optional, omitted when empty
   id: string;
@@ -576,6 +577,9 @@ export interface FindingDeepenResponse {
 export interface FindingStats {
   total: number;
   pending: number;
+  confirmed?: number; // per-status counts; absent from an older server (the page then counts them as 0)
+  duplicate?: number;
+  false_positive?: number;
   submitted: number;
   accepted: number;
   critical: number;
@@ -605,7 +609,6 @@ export interface FindingQuery {
   pageSize: number;
   severity?: FindingFilterValue<Severity>;
   status?: FindingFilterValue<FindingStatus>;
-  reportState?: FindingFilterValue<FindingReportState>;
   verificationStatus?: FindingFilterValue<VerificationStatus>;
   vulnclass?: FindingFilterValue;
   task?: FindingFilterValue; // task ids (and the unassigned sentinel); "all"/empty = no task filter

@@ -45,7 +45,6 @@ import type {
   FindingFilterValue,
   FindingGroupsPage,
   FindingQuery,
-  FindingReportState,
   FindingRetest,
   FindingStats,
   FindingStatus,
@@ -269,7 +268,6 @@ function findingFilterParams(q: Omit<FindingQuery, "page" | "pageSize">): URLSea
   };
   addAll("severity", q.severity);
   addAll("status", q.status);
-  addAll("report_state", q.reportState);
   addAll("verification_status", q.verificationStatus);
   addAll("vulnclass", q.vulnclass);
   addAll("task_id", q.task);
@@ -773,20 +771,25 @@ export const api = {
   },
   // Vulnerability lineage: the subgraph (nodes + edges) from the vulnerability node back to the task's initial node.
   findingLineage: (id: string) => get<{ nodes: TaskNode[]; edges: Edge[] }>(`/exploration/findings/${id}/lineage`),
-  setFindingStatus: (id: string, status: FindingStatus) => patch<Finding>(`/exploration/findings/${id}`, { status }),
-  setFindingReportState: (id: string, report_state: FindingReportState) =>
-    patch<Finding>(`/exploration/findings/${id}`, { report_state }),
+  // statusNote is the operator's reason for the status. Leave it out to keep the stored reason (the server still drops it
+  // when the status changes); "" removes it.
+  setFindingStatus: (id: string, status: FindingStatus, statusNote?: string) =>
+    patch<Finding>(
+      `/exploration/findings/${id}`,
+      statusNote === undefined ? { status } : { status, status_note: statusNote },
+    ),
+  // Edit only the reason of the finding's current status.
+  setFindingStatusNote: (id: string, statusNote: string) =>
+    patch<Finding>(`/exploration/findings/${id}`, { status_note: statusNote }),
   // Bulk triage: one transaction server-side, with a per-id result. Unknown ids
   // come back as found=false instead of failing the whole batch.
-  bulkSetFindingStatus: (ids: string[], status: FindingStatus) =>
+  // statusNote is one reason applied to every finding in the batch.
+  bulkSetFindingStatus: (ids: string[], status: FindingStatus, statusNote?: string) =>
     post<{ updated: number; missing: number; results: { id: number; found: boolean; changed: boolean }[] }>(
       "/exploration/findings/bulk-status",
-      { ids: ids.map(Number), status },
-    ),
-  bulkSetFindingReportState: (ids: string[], report_state: FindingReportState) =>
-    post<{ updated: number; missing: number; results: { id: number; found: boolean; changed: boolean }[] }>(
-      "/exploration/findings/bulk-report-state",
-      { ids: ids.map(Number), report_state },
+      statusNote === undefined
+        ? { ids: ids.map(Number), status }
+        : { ids: ids.map(Number), status, status_note: statusNote },
     ),
   setFindingSeverity: (id: string, severity: Severity) => patch<Finding>(`/exploration/findings/${id}`, { severity }),
   // Save a vulnerability's name/class/severity in one call (inline edit in the findings list); only present fields are sent.
@@ -797,7 +800,6 @@ export const api = {
       vulnclass?: string;
       severity?: Severity;
       status?: FindingStatus;
-      report_state?: FindingReportState;
     },
   ) => patch<Finding>(`/exploration/findings/${id}`, fields),
   // Delete a vulnerability: removes the findings record + the source exploration node (gone from the findings list, the task findings tab, and the exploration graph together).

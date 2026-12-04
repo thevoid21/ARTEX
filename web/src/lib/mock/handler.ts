@@ -1906,6 +1906,9 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     return {
       total: mockFindings.length,
       pending: mockFindings.filter((f) => f.status === "pending").length,
+      confirmed: mockFindings.filter((f) => f.status === "confirmed").length,
+      duplicate: mockFindings.filter((f) => f.status === "duplicate").length,
+      false_positive: mockFindings.filter((f) => f.status === "false_positive").length,
       submitted: mockFindings.filter((f) => (f.report_state ?? "none") === "submitted").length,
       accepted: mockFindings.filter((f) => f.report_state === "accepted").length,
       critical: mockFindings.filter((f) => f.severity === "critical").length,
@@ -2144,7 +2147,16 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const f = mockFindings.find((x) => x.id === seg[2]);
     if (!f) return {};
     if (m === "PATCH") {
-      if (typeof b.status === "string") f.status = b.status as typeof f.status;
+      if (typeof b.status === "string") {
+        // Like the server: a different status drops the old reason.
+        if (b.status !== f.status) delete f.status_note;
+        f.status = b.status as typeof f.status;
+      }
+      if (typeof b.status_note === "string") {
+        const note = b.status_note.trim();
+        if (note) f.status_note = note;
+        else delete f.status_note;
+      }
       if (typeof b.report_state === "string") f.report_state = b.report_state as typeof f.report_state;
       if (typeof b.severity === "string") f.severity = b.severity as typeof f.severity;
       if (typeof b.name === "string") f.name = b.name;

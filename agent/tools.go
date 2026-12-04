@@ -1178,6 +1178,11 @@ func compactFinding(n *db.Node) map[string]any {
 	if st, ok := p["status"]; ok && st != nil && st != "" {
 		m["status"] = st
 	}
+	// Why an operator gave it that status (e.g. which finding it duplicates). Agents
+	// read this before reporting something similar again.
+	if note, ok := p["status_note"].(string); ok && strings.TrimSpace(note) != "" {
+		m["status_note"] = note
+	}
 	return m
 }
 

@@ -20,6 +20,8 @@ import {
 import { toast } from "sonner";
 
 import { FindingRetestDialog } from "@/components/finding-retest-dialog";
+import { FindingStatsPanel } from "@/components/finding-stats-panel";
+import { useFindingStatusNotePrompt } from "@/components/finding-status-note-dialog";
 import { MultiSelectFilter, type MultiSelectOption } from "@/components/multi-select-filter";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
@@ -49,7 +51,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   setFindingColumnHidden,
   showAllFindingColumns,
@@ -58,10 +59,11 @@ import {
 import { useQueryState } from "@/hooks/use-query-state";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { FINDING_COLUMNS, type FindingColumn, filtersToResetForHiddenColumns } from "@/lib/finding-columns";
+import { FINDING_COLUMNS, type FindingColumn } from "@/lib/finding-columns";
+import { noteAfterStatusChange, statusAsksForNote } from "@/lib/finding-status-note";
 import { formatShortDateTime } from "@/lib/format";
 import { getLocalStorageValue, setLocalStorageValue } from "@/lib/local-storage.client";
-import { selectionFromStored, selectionFromToggleGroup, toggleGroupValue } from "@/lib/multi-select";
+import { selectionFromStored, toggleValue } from "@/lib/multi-select";
 import { updateQuery } from "@/lib/navigation";
 import { setVisibleInterval } from "@/lib/polling";
 import { statusMeta } from "@/lib/status";
@@ -69,7 +71,6 @@ import type {
   ActiveFindingRetest,
   Finding,
   FindingGroup,
-  FindingReportState,
   FindingStatus,
   Severity,
   VerificationStatus,
@@ -79,16 +80,12 @@ import { useActiveCompany } from "@/stores/company/company-store";
 
 import { AssetTree, assetPathOf } from "./_components/asset-tree";
 import {
-  FINDING_REPORT_STATES,
   FINDING_STATUSES,
   FindingsTable,
   findingRowKey,
   isSameFinding,
-  REPORT_STATE_META,
   SEVERITIES,
   UNASSIGNED_TASK,
-  VERIFICATION_META,
-  VERIFICATION_STATUSES,
 } from "./_components/findings-table";
 import {
   createInitialFindingsPageState,
@@ -109,7 +106,6 @@ const FINDING_COLUMN_LABELS: Record<FindingColumn, string> = {
   verification: t("Verification"),
   asset: t("Asset"),
   status: t("Status"),
-  report: t("Report"),
   task: t("Task"),
   time: t("Time"),
 };
@@ -136,19 +132,7 @@ export default function FindingsPage() {
   }, [urlView]);
   const view = urlView as FindingView;
   const { filters, flat, asset, grouped, exportDialog, deepen, retest, expandedRow, reports, requests } = state;
-  const { severity, status, reportState, verificationStatus, vulnclass, task, sort, search, query } = filters;
-  // A hidden column must not leave its filter switched on: a filter nobody can see would hide rows with no visible
-  // reason. This also covers filters restored from the saved preferences on load.
-  React.useEffect(() => {
-    const patch = filtersToResetForHiddenColumns(hiddenColumns, {
-      severity,
-      verificationStatus,
-      status,
-      reportState,
-      task,
-    });
-    if (Object.keys(patch).length > 0) dispatch({ type: "filterChanged", patch });
-  }, [hiddenColumns, severity, verificationStatus, status, reportState, task]);
+  const { severity, status, task, sort, search, query } = filters;
   const { page: flatPage, size: flatPageSize } = state.pagination;
   const { tree: assetTree, scope: assetScope } = asset;
   const { groups, groupTotal, expanded: expandedGroups, findings: groupFindings } = grouped;
@@ -168,17 +152,7 @@ export default function FindingsPage() {
     .map((item) => item.id)
     .join(",");
   const retestRefreshVersion = React.useRef(0);
-  const filterFingerprint = JSON.stringify([
-    severity,
-    status,
-    reportState,
-    verificationStatus,
-    vulnclass,
-    task,
-    sort,
-    query,
-    company,
-  ]);
+  const filterFingerprint = JSON.stringify([severity, status, task, sort, query, company]);
   const activeFilterFingerprint = React.useRef(filterFingerprint);
   activeFilterFingerprint.current = filterFingerprint;
 
@@ -222,9 +196,6 @@ export default function FindingsPage() {
           view?: unknown;
           severity?: unknown;
           status?: unknown;
-          reportState?: unknown;
-          verificationStatus?: unknown;
-          vulnclass?: unknown;
           task?: unknown;
           sort?: unknown;
         };
@@ -233,12 +204,6 @@ export default function FindingsPage() {
         // way the result is a clean selection, with values that no longer exist dropped.
         restored.severity = selectionFromStored(parsed.severity, SEVERITIES) as Severity[];
         restored.status = selectionFromStored(parsed.status, FINDING_STATUSES) as FindingStatus[];
-        restored.reportState = selectionFromStored(parsed.reportState, FINDING_REPORT_STATES) as FindingReportState[];
-        restored.verificationStatus = selectionFromStored(
-          parsed.verificationStatus,
-          VERIFICATION_STATUSES,
-        ) as VerificationStatus[];
-        restored.vulnclass = selectionFromStored(parsed.vulnclass);
         restored.task = selectionFromStored(parsed.task);
         if (parsed.sort === "severity" || parsed.sort === "time") restored.sort = parsed.sort;
       } catch {
@@ -257,11 +222,8 @@ export default function FindingsPage() {
 
   React.useEffect(() => {
     if (!preferencesHydrated) return;
-    setLocalStorageValue(
-      FINDING_LIST_PREFERENCE_KEY,
-      JSON.stringify({ view, severity, status, reportState, verificationStatus, vulnclass, task, sort }),
-    );
-  }, [preferencesHydrated, reportState, severity, sort, status, task, verificationStatus, view, vulnclass]);
+    setLocalStorageValue(FINDING_LIST_PREFERENCE_KEY, JSON.stringify({ view, severity, status, task, sort }));
+  }, [preferencesHydrated, severity, sort, status, task, view]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the reducer reads the latest search; re-arm on every keystroke.
   React.useEffect(() => {
@@ -296,9 +258,6 @@ export default function FindingsPage() {
         filters: {
           severity,
           status,
-          reportState,
-          verificationStatus,
-          vulnclass,
           task,
           query,
           sort,
@@ -352,9 +311,6 @@ export default function FindingsPage() {
         pageSize: flatPageSize,
         severity,
         status,
-        reportState,
-        verificationStatus,
-        vulnclass,
         task,
         query,
         sort,
@@ -369,21 +325,7 @@ export default function FindingsPage() {
       // Polling keeps the last successful snapshot visible; a failed first load keeps showing the spinner.
       dispatch({ type: "list/loadFailed" });
     }
-  }, [
-    activeAssetScope,
-    company,
-    filterFingerprint,
-    flatPage,
-    flatPageSize,
-    severity,
-    status,
-    reportState,
-    verificationStatus,
-    vulnclass,
-    task,
-    query,
-    sort,
-  ]);
+  }, [activeAssetScope, company, filterFingerprint, flatPage, flatPageSize, severity, status, task, query, sort]);
 
   // loadAssetTree fetches the whole asset tree. The tree doesn't change with the selected node (otherwise
   // picking one would collapse it into a single chain), so no picked node here — only the active company.
@@ -396,9 +338,6 @@ export default function FindingsPage() {
       const result = await api.findingAssetTree({
         severity,
         status,
-        reportState,
-        verificationStatus,
-        vulnclass,
         task,
         query,
         sort,
@@ -417,7 +356,7 @@ export default function FindingsPage() {
       dispatch({ type: "assetTreeLoadFailed" });
       toast.error(t("Failed to load the asset tree: {error}", { error: (e as Error).message }));
     }
-  }, [company, filterFingerprint, reportState, severity, status, verificationStatus, vulnclass, task, query, sort]);
+  }, [company, filterFingerprint, severity, status, task, query, sort]);
 
   const refreshGroups = React.useCallback(async () => {
     const requestFilter = filterFingerprint;
@@ -429,9 +368,6 @@ export default function FindingsPage() {
         pageSize,
         severity,
         status,
-        reportState,
-        verificationStatus,
-        vulnclass,
         task,
         query,
         sort,
@@ -447,20 +383,7 @@ export default function FindingsPage() {
     } catch {
       // Polling keeps the last successful snapshot visible.
     }
-  }, [
-    company,
-    filterFingerprint,
-    page,
-    pageSize,
-    reportState,
-    severity,
-    status,
-    verificationStatus,
-    vulnclass,
-    task,
-    query,
-    sort,
-  ]);
+  }, [company, filterFingerprint, page, pageSize, severity, status, task, query, sort]);
 
   const loadGroup = React.useCallback(
     async (key: string, groupPage: number, groupPageSize: number) => {
@@ -475,9 +398,6 @@ export default function FindingsPage() {
           pageSize: groupPageSize,
           severity,
           status,
-          reportState,
-          verificationStatus,
-          vulnclass,
           task: key,
           query,
           sort,
@@ -497,7 +417,7 @@ export default function FindingsPage() {
         dispatch({ type: "groupLoadFailed", key, page: groupPage, pageSize: groupPageSize });
       }
     },
-    [company, filterFingerprint, reportState, severity, status, verificationStatus, vulnclass, query, sort],
+    [company, filterFingerprint, severity, status, query, sort],
   );
 
   React.useEffect(() => {
@@ -627,10 +547,6 @@ export default function FindingsPage() {
 
   React.useEffect(() => {
     if (!statsLoaded) return;
-    const knownClasses = new Set(stats.vulnclasses);
-    if (vulnclass.some((vc) => !knownClasses.has(vc))) {
-      dispatch({ type: "filterChanged", patch: { vulnclass: vulnclass.filter((vc) => knownClasses.has(vc)) } });
-    }
     const knownTasks = new Set((stats.tasks ?? []).map((option) => String(option.id)));
     if (task.some((id) => id !== UNASSIGNED_TASK && !knownTasks.has(id))) {
       dispatch({
@@ -638,16 +554,27 @@ export default function FindingsPage() {
         patch: { task: task.filter((id) => id === UNASSIGNED_TASK || knownTasks.has(id)) },
       });
     }
-  }, [stats, statsLoaded, task, vulnclass]);
+  }, [stats, statsLoaded, task]);
+
+  // Asks for the reason when a finding is marked false positive (see statusAsksForNote).
+  const { ask: askStatusNote, dialog: statusNoteDialog } = useFindingStatusNotePrompt();
 
   // updateStatus optimistically flips one finding's triage state, reverting on error.
   const updateStatus = React.useCallback(
     async (f: Finding, next: FindingStatus) => {
       if (!f.finding_id || next === f.status) return;
+      let note: string | undefined;
+      if (statusAsksForNote(next)) {
+        const typed = await askStatusNote();
+        if (typed === null) return; // cancelled: leave the finding as it is
+        note = typed;
+      }
       const prev = f.status;
-      setFindings((cur) => cur.map((x) => (isSameFinding(x, f) ? { ...x, status: next } : x)));
+      const prevNote = f.status_note;
+      const nextNote = noteAfterStatusChange(f, next, note);
+      setFindings((cur) => cur.map((x) => (isSameFinding(x, f) ? { ...x, status: next, status_note: nextNote } : x)));
       try {
-        await api.setFindingStatus(f.finding_id, next);
+        await api.setFindingStatus(f.finding_id, next, note);
         toast.success(t('Marked as "{label}"', { label: statusMeta("finding", next).label }));
         // refresh stat cards (pending count) and drop the row if it no longer matches the status filter
         api
@@ -662,38 +589,11 @@ export default function FindingsPage() {
         }
         refreshAfterMutation(f);
       } catch (e) {
-        setFindings((cur) => cur.map((x) => (isSameFinding(x, f) ? { ...x, status: prev } : x)));
+        setFindings((cur) => cur.map((x) => (isSameFinding(x, f) ? { ...x, status: prev, status_note: prevNote } : x)));
         toast.error(t("Update failed: {error}", { error: (e as Error).message }));
       }
     },
-    [refreshAfterMutation, setFindings, status, company],
-  );
-
-  const updateReportState = React.useCallback(
-    async (f: Finding, next: FindingReportState) => {
-      if (!f.finding_id || next === (f.report_state ?? "none")) return;
-      const prev = f.report_state ?? "none";
-      setFindings((cur) => cur.map((x) => (isSameFinding(x, f) ? { ...x, report_state: next } : x)));
-      try {
-        await api.setFindingReportState(f.finding_id, next);
-        toast.success(t('Report stage set to "{label}"', { label: REPORT_STATE_META[next].label }));
-        api
-          .findingStats(company)
-          .then((s) => dispatch({ type: "statsRefreshed", stats: s }))
-          .catch(() => {
-            // The row update remains valid even if the aggregate refresh fails.
-          });
-        if (reportState.length > 0 && !reportState.includes(next)) {
-          setFindings((cur) => cur.filter((x) => !isSameFinding(x, f)));
-          dispatch({ type: "findingTotalsDecremented" });
-        }
-        refreshAfterMutation(f);
-      } catch (e) {
-        setFindings((cur) => cur.map((x) => (isSameFinding(x, f) ? { ...x, report_state: prev } : x)));
-        toast.error(t("Update failed: {error}", { error: (e as Error).message }));
-      }
-    },
-    [refreshAfterMutation, reportState, setFindings, company],
+    [askStatusNote, refreshAfterMutation, setFindings, status, company],
   );
 
   // applyBulkStatus sets the same triage status on every selected finding, then
@@ -701,9 +601,15 @@ export default function FindingsPage() {
   const applyBulkStatus = React.useCallback(
     async (next: FindingStatus) => {
       if (selectedIds.size === 0 || bulkBusy) return;
+      let note: string | undefined;
+      if (statusAsksForNote(next)) {
+        const typed = await askStatusNote({ count: selectedIds.size });
+        if (typed === null) return; // cancelled: nothing changes
+        note = typed;
+      }
       dispatch({ type: "request/started", key: "bulkUpdate" });
       try {
-        const r = await api.bulkSetFindingStatus([...selectedIds], next);
+        const r = await api.bulkSetFindingStatus([...selectedIds], next, note);
         dispatch({ type: "selection/cleared" });
         const label = statusMeta("finding", next).label;
         toast.success(t('Marked {count} findings as "{label}"', { count: r.updated, label }));
@@ -721,33 +627,7 @@ export default function FindingsPage() {
         dispatch({ type: "request/finished", key: "bulkUpdate" });
       }
     },
-    [bulkBusy, loadAssetTree, loadFlat, selectedIds, view, company],
-  );
-
-  const applyBulkReportState = React.useCallback(
-    async (next: FindingReportState) => {
-      if (selectedIds.size === 0 || bulkBusy) return;
-      dispatch({ type: "request/started", key: "bulkUpdate" });
-      try {
-        const r = await api.bulkSetFindingReportState([...selectedIds], next);
-        dispatch({ type: "selection/cleared" });
-        const label = REPORT_STATE_META[next].label;
-        toast.success(t('Set report stage of {count} findings to "{label}"', { count: r.updated, label }));
-        void loadFlat();
-        if (view === "asset") void loadAssetTree();
-        api
-          .findingStats(company)
-          .then((s) => dispatch({ type: "statsRefreshed", stats: s }))
-          .catch(() => {
-            // The list reload remains valid even if the aggregate refresh fails.
-          });
-      } catch (e) {
-        toast.error(t("Bulk update failed: {error}", { error: (e as Error).message }));
-      } finally {
-        dispatch({ type: "request/finished", key: "bulkUpdate" });
-      }
-    },
-    [bulkBusy, loadAssetTree, loadFlat, selectedIds, view, company],
+    [askStatusNote, bulkBusy, loadAssetTree, loadFlat, selectedIds, view, company],
   );
 
   // The inline expanded detailed-report cache is keyed by the globally stable row key. report is long-form
@@ -872,20 +752,7 @@ export default function FindingsPage() {
     }
   }
 
-  // Options of the multi-select filters.
-  const statusOptions: MultiSelectOption[] = FINDING_STATUSES.map((st) => ({
-    value: st,
-    label: statusMeta("finding", st).label,
-  }));
-  const reportStateOptions: MultiSelectOption[] = FINDING_REPORT_STATES.map((st) => ({
-    value: st,
-    label: REPORT_STATE_META[st].label,
-  }));
-  const verificationOptions: MultiSelectOption[] = VERIFICATION_STATUSES.map((st) => ({
-    value: st,
-    label: VERIFICATION_META[st].label,
-  }));
-  const vulnclassOptions: MultiSelectOption[] = stats.vulnclasses.map((vc) => ({ value: vc, label: vc }));
+  // Options of the task filter.
   const taskOptions: MultiSelectOption[] = [
     { value: UNASSIGNED_TASK, label: t("Unlinked / task deleted") },
     ...(stats.tasks ?? []).map((option) => {
@@ -909,16 +776,6 @@ export default function FindingsPage() {
     }),
   ];
 
-  const statCards = [
-    { label: t("Total findings"), value: stats.total, icon: BugIcon },
-    { label: t("Pending"), value: stats.pending, tone: "text-amber-500", icon: ClockIcon },
-    { label: t("Accepted"), value: stats.accepted, tone: "text-emerald-500", icon: CircleCheckIcon },
-    { label: t("Critical"), value: stats.critical, tone: "text-rose-600", icon: ShieldAlertIcon },
-    { label: t("High"), value: stats.high, tone: "text-red-500", icon: TriangleAlertIcon },
-    { label: t("Medium"), value: stats.medium, tone: "text-amber-500", icon: TriangleAlertIcon },
-    { label: t("Low"), value: stats.low, tone: "text-slate-500", icon: InfoIcon },
-  ];
-
   // The "current filter" count in the export dialog: both views share the same filters, only the counting source differs.
   // The flat and asset views share the flat list state; the grouped view's figure comes from the group API's finding_total.
   const filteredTotal = view === "grouped" ? grouped.findingTotal : flat.total;
@@ -940,7 +797,6 @@ export default function FindingsPage() {
     saving,
     onSave: saveEdit,
     onStatusChange: updateStatus,
-    onReportStateChange: updateReportState,
     onRetest: setRetestFinding,
     activeRetests,
     onDeepen: openDeepen,
@@ -997,22 +853,25 @@ export default function FindingsPage() {
         </Tabs>
       </div>
       <div className="flex flex-1 flex-col gap-4 md:gap-6">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
-          {statCards.map((stat) => {
-            const StatIcon = stat.icon;
-            return (
-              <Card key={stat.label} className="gap-1 py-4">
-                <CardHeader className="px-4">
-                  <CardDescription>{stat.label}</CardDescription>
-                  <CardTitle className={cn("flex items-center gap-2 text-2xl tabular-nums", stat.tone)}>
-                    <StatIcon className="size-5" aria-hidden="true" />
-                    {stat.value}
-                  </CardTitle>
-                </CardHeader>
-              </Card>
-            );
-          })}
-        </div>
+        <FindingStatsPanel
+          stats={stats}
+          severityFilter={severity}
+          statusFilter={status}
+          onSeverityToggle={(value) =>
+            dispatch({
+              type: "filterChanged",
+              patch: { severity: toggleValue(SEVERITIES, severity, value, !severity.includes(value)) as Severity[] },
+            })
+          }
+          onStatusToggle={(value) =>
+            dispatch({
+              type: "filterChanged",
+              patch: {
+                status: toggleValue(FINDING_STATUSES, status, value, !status.includes(value)) as FindingStatus[],
+              },
+            })
+          }
+        />
 
         <div className="flex flex-wrap items-center gap-2">
           <InputGroup className="w-full sm:w-72">
@@ -1028,95 +887,16 @@ export default function FindingsPage() {
             </InputGroupAddon>
           </InputGroup>
 
-          {showColumn("severity") && (
-            <ToggleGroup
-              type="multiple"
-              value={toggleGroupValue(severity)}
-              onValueChange={(pressed) =>
-                dispatch({
-                  type: "filterChanged",
-                  patch: { severity: selectionFromToggleGroup(SEVERITIES, severity, pressed) as Severity[] },
-                })
-              }
-              variant="outline"
-              size="sm"
-              spacing={0}
-            >
-              {(
-                [
-                  ["all", t("All")],
-                  ["critical", t("Critical")],
-                  ["high", t("High")],
-                  ["medium", t("Medium")],
-                  ["low", t("Low")],
-                ] as const
-              ).map(([val, label]) => (
-                <ToggleGroupItem key={val} value={val} aria-label={t("Filter by {label} severity", { label })}>
-                  {label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          )}
-
-          {showColumn("status") && (
-            <MultiSelectFilter
-              options={statusOptions}
-              value={status}
-              onChange={(next) => dispatch({ type: "filterChanged", patch: { status: next as FindingStatus[] } })}
-              placeholder={t("All statuses")}
-              ariaLabel={t("Filter by status")}
-              className="w-36"
-            />
-          )}
-
-          {showColumn("report") && (
-            <MultiSelectFilter
-              options={reportStateOptions}
-              value={reportState}
-              onChange={(next) =>
-                dispatch({ type: "filterChanged", patch: { reportState: next as FindingReportState[] } })
-              }
-              placeholder={t("All report stages")}
-              ariaLabel={t("Filter by report stage")}
-              className="w-44"
-            />
-          )}
-
-          {showColumn("verification") && (
-            <MultiSelectFilter
-              options={verificationOptions}
-              value={verificationStatus}
-              onChange={(next) =>
-                dispatch({ type: "filterChanged", patch: { verificationStatus: next as VerificationStatus[] } })
-              }
-              placeholder={t("All verification states")}
-              ariaLabel={t("Filter by verification")}
-              className="w-52"
-            />
-          )}
-
           <MultiSelectFilter
-            options={vulnclassOptions}
-            value={vulnclass}
-            onChange={(next) => dispatch({ type: "filterChanged", patch: { vulnclass: next } })}
-            placeholder={t("All types")}
-            ariaLabel={t("Filter by vulnerability type")}
+            options={taskOptions}
+            value={task}
+            onChange={(next) => dispatch({ type: "filterChanged", patch: { task: next } })}
+            placeholder={t("All tasks")}
+            ariaLabel={t("Filter by task")}
             searchable
-            className="w-44"
+            className="w-52"
+            contentClassName="w-80"
           />
-
-          {showColumn("task") && (
-            <MultiSelectFilter
-              options={taskOptions}
-              value={task}
-              onChange={(next) => dispatch({ type: "filterChanged", patch: { task: next } })}
-              placeholder={t("All tasks")}
-              ariaLabel={t("Filter by task")}
-              searchable
-              className="w-52"
-              contentClassName="w-80"
-            />
-          )}
 
           <Select
             value={sort}
@@ -1157,30 +937,6 @@ export default function FindingsPage() {
                     </SelectContent>
                   </Select>
                 )}
-                {showColumn("report") && (
-                  <Select
-                    value=""
-                    onValueChange={(v) => {
-                      if (v) void applyBulkReportState(v as FindingReportState);
-                    }}
-                    disabled={bulkBusy}
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      className="w-44"
-                      aria-label={t("Set the report stage of the selected findings")}
-                    >
-                      <SelectValue placeholder={bulkBusy ? t("Updating…") : t("Set report stage")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {FINDING_REPORT_STATES.map((st) => (
-                        <SelectItem key={st} value={st}>
-                          {REPORT_STATE_META[st].label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
               </div>
             )}
             <DropdownMenu>
@@ -1192,9 +948,7 @@ export default function FindingsPage() {
               <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuLabel className="flex flex-col gap-0.5">
                   {t("Show columns")}
-                  <span className="font-normal text-muted-foreground text-xs">
-                    {t("Hiding a column also hides its filter. Saved in this browser only.")}
-                  </span>
+                  <span className="font-normal text-muted-foreground text-xs">{t("Saved in this browser only.")}</span>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {FINDING_COLUMNS.map((column) => (
@@ -1417,6 +1171,8 @@ export default function FindingsPage() {
           onClose={() => setRetestFinding(null)}
         />
       ) : null}
+
+      {statusNoteDialog}
 
       <Dialog
         open={deepenFinding !== null}
