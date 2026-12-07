@@ -83,6 +83,7 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolBindFindingTraffic(),
 		s.toolMergeFindings(),
 		s.toolDeleteFinding(),
+		s.toolUpdateFinding(),
 	}
 }
 
@@ -584,7 +585,7 @@ func (s *Server) seedOrchestrationTools() {
 		if t.Name() == "bind_finding_traffic" {
 			bindings = json.RawMessage(`["reporter"]`)
 		}
-		if t.Name() == toolMergeFindings || t.Name() == toolDeleteFinding {
+		if t.Name() == toolMergeFindings || t.Name() == toolDeleteFinding || t.Name() == toolUpdateFinding {
 			bindings = json.RawMessage(findingCleanupDefaultAgents)
 		}
 		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
