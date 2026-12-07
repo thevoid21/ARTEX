@@ -1,7 +1,6 @@
 "use client";
 
-import { PanelLeftIcon } from "lucide-react";
-
+import { PanelLeftIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";

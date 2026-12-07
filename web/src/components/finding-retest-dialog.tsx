@@ -2,9 +2,9 @@
 
 import * as React from "react";
 
-import { RotateCcwIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { RotateCcwIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

@@ -5,7 +5,6 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
-import { ArrowLeftIcon, ArrowUpRightIcon, ShieldAlertIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { CollapsibleCard } from "@/components/collapsible-card";
@@ -13,6 +12,7 @@ import { CopyButton } from "@/components/copy-button";
 import { FindingRetestButton } from "@/components/finding-retest-panel";
 import { useFindingStatusNotePrompt } from "@/components/finding-status-note-dialog";
 import { FindingTrafficPanel } from "@/components/finding-traffic-panel";
+import { ArrowLeftIcon, ArrowUpRightIcon, ShieldAlertIcon } from "@/components/icons";
 import { Markdown } from "@/components/markdown";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";

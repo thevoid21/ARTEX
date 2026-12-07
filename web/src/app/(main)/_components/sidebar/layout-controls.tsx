@@ -1,7 +1,6 @@
 "use client";
 
-import { Settings } from "lucide-react";
-
+import { Settings } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";

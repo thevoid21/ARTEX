@@ -2,8 +2,7 @@
 
 import * as React from "react";
 
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
-
+import { CheckIcon, ChevronDownIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";

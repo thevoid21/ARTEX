@@ -2,8 +2,7 @@
 
 import * as React from "react";
 
-import { Loader2Icon, RefreshCwIcon } from "lucide-react";
-
+import { Loader2Icon, RefreshCwIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";

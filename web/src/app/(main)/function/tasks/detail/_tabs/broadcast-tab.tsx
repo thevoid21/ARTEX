@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import {
+  type AppIcon,
   ArrowDownIcon,
   ArrowUpIcon,
   ArrowUpToLineIcon,
@@ -14,13 +15,11 @@ import {
   FlaskConicalIcon,
   LayersIcon,
   LightbulbIcon,
-  type LucideIcon,
   PauseIcon,
   PlayIcon,
   SearchIcon,
   TargetIcon,
-} from "lucide-react";
-
+} from "@/components/icons";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -39,7 +38,7 @@ import { cn } from "@/lib/utils";
 const PAGE_SIZES = [20, 50, 100];
 const POLL_MS = 8000;
 
-type KindMeta = { label: string; icon: LucideIcon; dot: string; chip: string };
+type KindMeta = { label: string; icon: AppIcon; dot: string; chip: string };
 
 // The broadcast board's own display metadata, deliberately not reusing the exploration graph's copy: the graph is a topology view (node cards, edge colors),
 // the broadcast a stream view (timeline rows); the two differ in information density and color needs, so they evolve separately.

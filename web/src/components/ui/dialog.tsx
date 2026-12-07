@@ -6,7 +6,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { cn, radixOverlayWasOpenAtPointerDown } from "@/lib/utils"
 import { t } from "@/i18n"
 import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
+import { XIcon } from "@/components/icons"
 
 function Dialog({
   ...props

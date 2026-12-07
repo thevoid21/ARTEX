@@ -2,8 +2,7 @@
 
 import type * as React from "react";
 
-import { ChevronRightIcon } from "lucide-react";
-
+import { ChevronRightIcon } from "@/components/icons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 

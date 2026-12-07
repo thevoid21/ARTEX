@@ -4,8 +4,7 @@ import * as React from "react";
 
 import Link from "next/link";
 
-import { BuildingIcon, CheckIcon, ChevronsUpDown, LayersIcon } from "lucide-react";
-
+import { BuildingIcon, CheckIcon, ChevronsUpDown, LayersIcon } from "@/components/icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {

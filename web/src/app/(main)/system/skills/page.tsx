@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import { toast } from "sonner";
+
 import {
   AlertTriangleIcon,
   ChevronRightIcon,
@@ -13,9 +15,7 @@ import {
   PlusIcon,
   Trash2Icon,
   UploadIcon,
-} from "lucide-react";
-import { toast } from "sonner";
-
+} from "@/components/icons";
 import {
   AlertDialog,
   AlertDialogAction,

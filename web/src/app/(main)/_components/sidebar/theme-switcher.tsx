@@ -1,7 +1,6 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
-
+import { Monitor, Moon, Sun } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { persistPreference } from "@/lib/preferences/preferences-storage";

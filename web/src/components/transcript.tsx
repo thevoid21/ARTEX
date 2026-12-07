@@ -2,6 +2,9 @@
 
 import * as React from "react";
 
+import { toast } from "sonner";
+
+import { ApprovalDetail } from "@/components/approval-records";
 import {
   CheckIcon,
   ChevronDown,
@@ -15,10 +18,7 @@ import {
   UserIcon,
   Wrench,
   XIcon,
-} from "lucide-react";
-import { toast } from "sonner";
-
-import { ApprovalDetail } from "@/components/approval-records";
+} from "@/components/icons";
 import { Markdown } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

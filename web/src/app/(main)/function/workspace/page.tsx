@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import { toast } from "sonner";
+
 import {
   DownloadIcon,
   FileIcon,
@@ -12,9 +14,7 @@ import {
   SaveIcon,
   Trash2Icon,
   UploadIcon,
-} from "lucide-react";
-import { toast } from "sonner";
-
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";

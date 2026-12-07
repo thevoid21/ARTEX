@@ -2,8 +2,7 @@
 
 import * as React from "react";
 
-import { AtSignIcon, ChevronRightIcon, Loader2Icon, XIcon } from "lucide-react";
-
+import { AtSignIcon, ChevronRightIcon, Loader2Icon, XIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { InputGroupTextarea } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";

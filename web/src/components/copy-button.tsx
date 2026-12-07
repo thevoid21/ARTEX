@@ -2,9 +2,9 @@
 
 import * as React from "react";
 
-import { CheckIcon, CopyIcon } from "lucide-react";
 import { toast } from "sonner";
 
+import { CheckIcon, CopyIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { cn, copyText } from "@/lib/utils";

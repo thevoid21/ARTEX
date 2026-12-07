@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "@/components/icons";
 import type * as React from "react";
 
 import { TableHead } from "@/components/ui/table";

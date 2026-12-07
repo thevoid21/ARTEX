@@ -23,6 +23,44 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
 
 ### Added
 
+- **Agents can update a finding: new `update_finding` tool** (2026-12-07). Agents could register a finding, write its
+  report, bind traffic, merge and delete, but not correct one: a wrong severity, a vague name, an out-of-date summary,
+  or a finding that turned out to be a false positive could only be fixed by a person in the UI.
+  - `update_finding(finding_id, reason, name?, vulnclass?, severity?, summary?, status?)` changes only the fields that are
+    passed. The status choices for an agent are the four a person triages with: `pending`, `confirmed`,
+    `false_positive`, `duplicate` (`fixed` is left to the retest flow). A `reason` is required; it is logged, and when the
+    status changes it is saved as the finding's status note, so the finding shows why an agent dismissed or confirmed
+    it (see the reason feature above). A status change goes through the same path as the UI, so the status-change push,
+    goal reopening and the lessons all still happen.
+  - **Same limits as `merge_findings` and `delete_finding`.** It works only on findings of the caller's own task (never
+    inherited ones, never another task's), needs a task context (a manual chat is refused), and by default is bound to the
+    planner, Auto and the main agent, not workers. Bindings can be changed on the Agent page.
+  - The field changes are written in one transaction and mirrored onto the finding's exploration node, so
+    `list_findings` and `node_detail` show them. Limits: name 200, vulnerability class 100, summary 2,000 characters;
+    none may be blank. The detailed report is not touched; the tool's reply says to rewrite it with `update_finding_report`
+    if it mentions the old values.
+  - Code: `server/finding_update.go`, `db/findings_update.go`, registration in `server/orchestration.go`, the name in
+    `intercept/target_extract.go`. Tests: `server/finding_update_test.go`, `db/findings_update_test.go`.
+
+- **New icon set (Phosphor duotone) and the Linked loop logo** (2026-12-07). Every interface icon is now Phosphor in its
+  two-tone "duotone" weight, replacing Lucide (about 130 icons in 91 files, including the sidebar, tables, menus,
+  dialogs and status marks), and the logo is a simplified, interlocked version of the infinity loop: two rings with a
+  teal dot, where each ring passes over the other once.
+  - **One file controls the icons.** `web/src/components/icons.tsx` re-exports each icon under the name the code already
+    used (`Bug`, `BugIcon`, `ChevronDown`, and so on), mapped to a Phosphor icon. Files only changed their import line,
+    so changing the set, or a single icon, is an edit to that file. The default size stays 24 (a `size-*` class still
+    wins), colour follows the text colour, a `strokeWidth` prop is accepted and ignored, and the active-task star uses
+    the filled weight. `LucideIcon` is now `AppIcon`.
+  - **Graph view.** The seven small glyphs inside the coverage graph nodes were hand-copied Lucide paths; they now use
+    Phosphor bold paths (inlined, since the graph draws them as image data).
+  - **Dependencies.** Added `@phosphor-icons/react` 2.1.10 (pinned) and removed `lucide-react`; `next.config.mjs` lists
+    the package in `optimizePackageImports`. `components.json` still says `iconLibrary: "lucide"`, so a component added
+    with the shadcn CLI will import `lucide-react`; change that import to `@/components/icons` after adding one.
+  - **Logo files.** `web/public/logo.svg`, `logo.png` and `logo.webp` are the light rounded tile used in the sidebar, the
+    README and elsewhere; `logo-white.svg` (white and light-purple rings plus an ARTEX wordmark drawn as paths) is used on
+    the login and setup panels, replacing the old colour-inverting trick. The browser tab icons `src/app/icon.png` and
+    `favicon.ico` (16, 32 and 48 px) are rendered from the same mark.
+
 - **Findings page: slimmer filter bar, filters no longer tied to columns** (2026-12-04). The count panel now does the
   severity and status filtering (press a tile), so the toolbar keeps only what it cannot: Search, the **All tasks**
   filter and the **By severity** sort, which are always on screen. The severity buttons and the Status, Verification and

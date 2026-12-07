@@ -4,9 +4,8 @@ import * as React from "react";
 
 import Link from "next/link";
 
-import { HistoryIcon, RotateCcwIcon } from "lucide-react";
-
 import { FindingRetestDialog } from "@/components/finding-retest-dialog";
+import { HistoryIcon, RotateCcwIcon } from "@/components/icons";
 import { Markdown } from "@/components/markdown";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";

@@ -2,22 +2,22 @@
 
 import * as React from "react";
 
+import { toast } from "sonner";
+
+import { AssetDslSearch } from "@/components/asset-dsl-search";
 import {
+  type AppIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   GlobeIcon,
   KeyRoundIcon,
   LayoutTemplateIcon,
   LinkIcon,
-  type LucideIcon,
   NetworkIcon,
   PlusIcon,
   SmartphoneIcon,
   Trash2Icon,
-} from "lucide-react";
-import { toast } from "sonner";
-
-import { AssetDslSearch } from "@/components/asset-dsl-search";
+} from "@/components/icons";
 import { ScopeTextEditor } from "@/components/scope-text-editor";
 import {
   AlertDialog,
@@ -60,7 +60,7 @@ const METHOD_COLOR: Record<string, string> = {
   PUT: "bg-amber-100 text-amber-700",
 };
 
-const TABS: { key: NewAssetType; label: string; icon: LucideIcon }[] = [
+const TABS: { key: NewAssetType; label: string; icon: AppIcon }[] = [
   { key: "root_domain", label: t("Root domain"), icon: GlobeIcon },
   { key: "ip", label: "IP", icon: NetworkIcon },
   { key: "subdomain", label: t("Subdomain"), icon: GlobeIcon },

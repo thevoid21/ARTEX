@@ -2,8 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from "@/components/ui/pagination";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";

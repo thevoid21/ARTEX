@@ -18,8 +18,7 @@ import {
   TargetIcon,
   Trash2Icon,
   XIcon,
-} from "lucide-react";
-
+} from "@/components/icons";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
