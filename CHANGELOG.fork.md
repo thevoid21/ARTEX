@@ -62,6 +62,11 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
     the evidence or a note is reported by size, not echoed back.
   - **Rename.** At startup the old `update_finding` row is removed from the Tools list; any change you had made to its
     bindings or enabled flag is carried over to `edit_finding` first.
+  - **The stored definition follows the code.** A tool's description and parameters live in the database and reach the model
+    from there, but ARTEX only inserted them once and refreshed them once behind a flag, so a parameter added later (here
+    `report`, `asset_ids` and the notes) was accepted by the code and never shown to the agents on an existing database.
+    `edit_finding`'s definition is now refreshed from the code at every start; its bindings and enabled flag are left as
+    they are. (`update_finding_report` and the other tools keep the upstream behaviour.)
   - Code: `server/finding_edit.go`, `db/findings_update.go`, registration in `server/orchestration.go`, the name in
     `intercept/target_extract.go`. Tests: `server/finding_edit_test.go`, `db/findings_update_test.go`,
     `db/findings_update_evidence_test.go`.

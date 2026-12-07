@@ -591,6 +591,7 @@ func (s *Server) seedOrchestrationTools() {
 		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
 	}
 	s.retireRenamedEditFindingTool()
+	s.refreshEditFindingDefinition()
 	for _, t := range s.platformTools() {
 		schema, _ := json.Marshal(t.InputSchema())
 		bindings := autoAgents
@@ -1219,5 +1220,22 @@ func (s *Server) retireRenamedEditFindingTool() {
 	}
 	if _, err := pg.Exec(`DELETE FROM tools WHERE key=$1 AND system`, toolEditFindingOldName); err != nil {
 		log.Printf("[tools] removing the old %s row failed: %v", toolEditFindingOldName, err)
+	}
+}
+
+// refreshEditFindingDefinition keeps the stored description and parameters of edit_finding equal to the
+// code's on every start. SeedTool only inserts and the general refresh runs once behind a flag, so a
+// tool that gains a parameter would otherwise reach the model only on a fresh database: edit_finding's
+// report, asset_ids and notes were accepted by the code but never shown to the agents. Bindings and the
+// enabled flag are left as they are (RefreshToolDefaults changes only the description and schema).
+func (s *Server) refreshEditFindingDefinition() {
+	for _, t := range s.orchestrationTools() {
+		if t.Name() != toolEditFinding {
+			continue
+		}
+		schema, _ := json.Marshal(t.InputSchema())
+		if err := s.m.PG().RefreshToolDefaults(t.Name(), t.Description(), schema); err != nil {
+			log.Printf("[tools] refresh %s definition failed: %v", t.Name(), err)
+		}
 	}
 }

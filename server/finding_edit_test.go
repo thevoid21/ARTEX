@@ -361,3 +361,37 @@ func TestEditFindingToolRefusesUnknownAssets(t *testing.T) {
 		t.Fatalf("non-id asset: %s", out)
 	}
 }
+
+// A stored definition from an older build is brought up to the code's on the next start, without
+// touching which agents the tool is bound to.
+func TestStartupRefreshesTheStoredEditFindingDefinition(t *testing.T) {
+	s, _, _ := trafficEvidenceServer(t)
+	pg := s.m.pg
+	t.Cleanup(func() {
+		_, _ = pg.Exec(`UPDATE tools SET agents=$1::jsonb WHERE key='edit_finding'`, findingCleanupDefaultAgents)
+	})
+	s.seedOrchestrationTools() // make sure the row exists
+	if _, err := pg.Exec(`UPDATE tools SET description='stale', schema='{"type":"object","properties":{"evidence":{"type":"string"}}}'::jsonb, agents='["reporter"]'::jsonb, enabled=false WHERE key='edit_finding'`); err != nil {
+		t.Fatal(err)
+	}
+	s.seedOrchestrationTools()
+	var desc, fields, agents string
+	var enabled bool
+	if err := pg.QueryRow(`SELECT description, (SELECT string_agg(k, ',' ORDER BY k) FROM jsonb_object_keys(schema->'properties') k), agents::text, enabled FROM tools WHERE key='edit_finding'`).Scan(&desc, &fields, &agents, &enabled); err != nil {
+		t.Fatal(err)
+	}
+	if desc == "stale" || !strings.Contains(desc, "CANNOT change a finding's triage status") {
+		t.Fatalf("the stored description was not refreshed: %.80s", desc)
+	}
+	for _, want := range []string{"report", "asset_ids", "counterevidence", "evidence_version", "poe_level"} {
+		if !strings.Contains(fields, want) {
+			t.Fatalf("stored parameters %q lack %s: the model would never see it", fields, want)
+		}
+	}
+	if strings.Contains(fields, "status") {
+		t.Fatalf("stored parameters %q must not offer status", fields)
+	}
+	if agents != `["reporter"]` || enabled {
+		t.Fatalf("bindings or enabled flag changed by the refresh: %s enabled=%v", agents, enabled)
+	}
+}
