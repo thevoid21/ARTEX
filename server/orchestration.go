@@ -83,7 +83,7 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolBindFindingTraffic(),
 		s.toolMergeFindings(),
 		s.toolDeleteFinding(),
-		s.toolUpdateFinding(),
+		s.toolEditFinding(),
 	}
 }
 
@@ -585,11 +585,12 @@ func (s *Server) seedOrchestrationTools() {
 		if t.Name() == "bind_finding_traffic" {
 			bindings = json.RawMessage(`["reporter"]`)
 		}
-		if t.Name() == toolMergeFindings || t.Name() == toolDeleteFinding || t.Name() == toolUpdateFinding {
+		if t.Name() == toolMergeFindings || t.Name() == toolDeleteFinding || t.Name() == toolEditFinding {
 			bindings = json.RawMessage(findingCleanupDefaultAgents)
 		}
 		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
 	}
+	s.retireRenamedEditFindingTool()
 	for _, t := range s.platformTools() {
 		schema, _ := json.Marshal(t.InputSchema())
 		bindings := autoAgents
@@ -1203,4 +1204,20 @@ func (s *Server) seedAutoGoalConstraintBindings() {
 		}
 	}
 	_ = s.m.pg.SetSetting(flag, "true")
+}
+
+// retireRenamedEditFindingTool removes the row of the tool's first name (update_finding). edit_finding was
+// seeded just above with the default bindings; if the old row's bindings or enabled flag had been changed
+// on the Tools page, they are carried over first, so renaming the tool does not undo that choice. Nothing
+// references the tools table by key, and a system row only exists for a tool the server itself seeded.
+func (s *Server) retireRenamedEditFindingTool() {
+	pg := s.m.PG()
+	if _, err := pg.Exec(`UPDATE tools n SET agents=o.agents, enabled=o.enabled
+		FROM tools o WHERE n.key=$1 AND o.key=$2 AND o.system`, toolEditFinding, toolEditFindingOldName); err != nil {
+		log.Printf("[tools] carrying the %s bindings over to %s failed: %v", toolEditFindingOldName, toolEditFinding, err)
+		return
+	}
+	if _, err := pg.Exec(`DELETE FROM tools WHERE key=$1 AND system`, toolEditFindingOldName); err != nil {
+		log.Printf("[tools] removing the old %s row failed: %v", toolEditFindingOldName, err)
+	}
 }
