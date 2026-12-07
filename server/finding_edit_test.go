@@ -134,9 +134,9 @@ func TestEditFindingToolAcceptsTheNodeIDAndHintsAtItWhenMixedUp(t *testing.T) {
 func TestEditFindingToolRejectsUnknownArgumentsInsteadOfIgnoringThem(t *testing.T) {
 	s, f, _ := trafficEvidenceServer(t)
 	ctx := findingTaskContext(t, s, f.NodeID)
-	out := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "report": "a long report body", "reason": "trying to pass a report"}, true)
-	if !strings.Contains(out, "unknown argument(s) report") || !strings.Contains(out, "update_finding_report") {
-		t.Fatalf("an unknown argument must be refused by name with a pointer to the right tool: %s", out)
+	out := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "report_state": "submitted", "reason": "trying a field that does not exist"}, true)
+	if !strings.Contains(out, "unknown argument(s) report_state") || !strings.Contains(out, "edit_finding accepts only") {
+		t.Fatalf("an unknown argument must be refused by name, listing what is accepted: %s", out)
 	}
 }
 
@@ -229,4 +229,135 @@ func TestRetireRenamedEditFindingToolCarriesBindingsAndRemovesTheOldRow(t *testi
 	}
 	// Restore the default bindings so other tests see the shipped defaults.
 	_, _ = pg.Exec(`UPDATE tools SET agents=$1::jsonb WHERE key='edit_finding'`, findingCleanupDefaultAgents)
+}
+
+func reportVersions(t *testing.T, s *Server, id int64) (ev, rev int64) {
+	t.Helper()
+	if err := s.m.pg.QueryRow(`SELECT evidence_version, report_evidence_version FROM findings WHERE id=$1`, id).Scan(&ev, &rev); err != nil {
+		t.Fatal(err)
+	}
+	return
+}
+
+// The agent that asked for this could edit the record but not the long report, so a stale report
+// stayed. edit_finding now writes it, with the same guard and verification as update_finding_report.
+func TestEditFindingToolWritesTheDetailedReport(t *testing.T) {
+	s, f, _ := trafficEvidenceServer(t)
+	ctx := findingTaskContext(t, s, f.NodeID)
+	// Give the finding an evidence version above zero, as one with bound traffic has (at zero there is
+	// nothing a report could be behind, so it is always current).
+	workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "evidence": "initial proof text", "reason": "recording the first proof text"}, false)
+	ev, _ := reportVersions(t, s, f.FindingID)
+	if ev == 0 {
+		t.Fatal("the evidence edit should have bumped evidence_version")
+	}
+	const body = "# Overview\nProduction-first rewrite.\n\n## Reproduction\n1. send the request"
+
+	// With the current evidence_version the report is recorded as current.
+	out := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{
+		"finding_id": f.FindingID, "report": body, "evidence_version": ev, "poe_level": 0, "reason": "rewriting the report to the production-first version",
+	}, false)
+	var res struct {
+		Report *struct {
+			Characters int
+			Current    bool
+		} `json:"report"`
+		Verification *struct{ Status string } `json:"verification"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil || res.Report == nil || !res.Report.Current || res.Verification == nil || res.Verification.Status == "" {
+		t.Fatalf("report write result: %v: %s", err, out)
+	}
+	row, _ := s.m.pg.GetFinding(f.FindingID)
+	if row.Report != body {
+		t.Fatalf("report = %q", row.Report)
+	}
+	if ev2, rev := reportVersions(t, s, f.FindingID); rev != ev2 {
+		t.Fatalf("report_evidence_version %d != evidence_version %d: the report should be current", rev, ev2)
+	}
+
+	// A stale evidence_version is refused and the report is left as it was.
+	stale := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{
+		"finding_id": f.FindingID, "report": "overwriting with stale data", "evidence_version": ev + 50, "reason": "using an old evidence version",
+	}, true)
+	if !strings.Contains(stale, "evidence_version is stale") {
+		t.Fatalf("a stale evidence_version must be refused: %s", stale)
+	}
+	if row, _ := s.m.pg.GetFinding(f.FindingID); row.Report != body {
+		t.Fatalf("a refused report write changed the report: %q", row.Report)
+	}
+
+	// No evidence_version: saved, but marked out of date, and the reply says how to fix that.
+	noVer := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "report": body + "\nmore", "reason": "adding a line without the version"}, false)
+	if !strings.Contains(noVer, "marked out of date") || !strings.Contains(noVer, "evidence_version") {
+		t.Fatalf("a report without evidence_version should be flagged: %s", noVer)
+	}
+	if ev3, rev := reportVersions(t, s, f.FindingID); rev == ev3 {
+		t.Fatalf("a report written without a version must not be recorded as current (%d == %d)", rev, ev3)
+	}
+}
+
+func TestEditFindingToolReportWrittenWithNewEvidenceIsCurrent(t *testing.T) {
+	s, f, _ := trafficEvidenceServer(t)
+	ctx := findingTaskContext(t, s, f.NodeID)
+	workflowCall(t, ctx, s.toolEditFinding(), map[string]any{
+		"finding_id": f.FindingID, "evidence": "curl https://prod.example/x -> 200 open amount", "report": "# Overview\nwritten with the new proof",
+		"reason": "re-tested on production and rewrote the report with it",
+	}, false)
+	ev, rev := reportVersions(t, s, f.FindingID)
+	if ev == 0 || rev != ev {
+		t.Fatalf("evidence_version %d, report_evidence_version %d: a report written with its new evidence should be current", ev, rev)
+	}
+	row, _ := s.m.pg.GetFinding(f.FindingID)
+	if !strings.Contains(row.Report, "new proof") || !strings.Contains(row.Evidence, "open amount") {
+		t.Fatalf("report/evidence not saved: %+v", row)
+	}
+}
+
+func TestEditFindingToolReportOptionsNeedAReport(t *testing.T) {
+	s, f, _ := trafficEvidenceServer(t)
+	ctx := findingTaskContext(t, s, f.NodeID)
+	for _, extra := range []map[string]any{{"poe_level": 3}, {"evidence_version": 1}, {"evidence_quotes": []string{"a line"}}} {
+		in := map[string]any{"finding_id": f.FindingID, "summary": "a new summary", "reason": "passing report options alone"}
+		for k, v := range extra {
+			in[k] = v
+		}
+		if out := workflowCall(t, ctx, s.toolEditFinding(), in, true); !strings.Contains(out, "only apply together with report") {
+			t.Fatalf("%v without a report: %s", extra, out)
+		}
+	}
+	if out := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "report": "x", "poe_level": 9, "reason": "poe level out of range"}, true); !strings.Contains(out, "invalid poe_level") {
+		t.Fatalf("poe_level out of range: %s", out)
+	}
+	if out := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "report": "  ", "reason": "blank the report out"}, true); !strings.Contains(out, "report cannot be empty") {
+		t.Fatalf("blank report: %s", out)
+	}
+}
+
+func TestEditFindingToolEditsTheOptionalNotes(t *testing.T) {
+	s, f, _ := trafficEvidenceServer(t)
+	ctx := findingTaskContext(t, s, f.NodeID)
+	workflowCall(t, ctx, s.toolEditFinding(), map[string]any{
+		"finding_id": f.FindingID, "counterevidence": "WAF blocked the encoded variants", "confidence_rationale": "the response differs only with the payload",
+		"reason": "recording what was tried and why it holds",
+	}, false)
+	row, _ := s.m.pg.GetFinding(f.FindingID)
+	if row.Counterevidence != "WAF blocked the encoded variants" || row.ConfidenceRationale != "the response differs only with the payload" {
+		t.Fatalf("notes = %q / %q", row.Counterevidence, row.ConfidenceRationale)
+	}
+	// An empty string clears a note.
+	workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "counterevidence": "", "reason": "the note was wrong, clearing it"}, false)
+	if row, _ := s.m.pg.GetFinding(f.FindingID); row.Counterevidence != "" || row.ConfidenceRationale == "" {
+		t.Fatalf("notes after clearing one = %q / %q", row.Counterevidence, row.ConfidenceRationale)
+	}
+}
+
+func TestEditFindingToolRefusesUnknownAssets(t *testing.T) {
+	s, f, _ := trafficEvidenceServer(t)
+	ctx := findingTaskContext(t, s, f.NodeID)
+	if out := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "asset_ids": []int64{987654321}, "reason": "pointing at an asset that does not exist"}, true); !strings.Contains(out, "unknown asset id(s) 987654321") {
+		t.Fatalf("unknown asset: %s", out)
+	}
+	if out := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "asset_ids": []any{"nope"}, "reason": "passing something that is not an id"}, true); !strings.Contains(out, "asset_ids must be a list") {
+		t.Fatalf("non-id asset: %s", out)
+	}
 }

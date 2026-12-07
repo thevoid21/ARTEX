@@ -27,9 +27,20 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
   bind traffic, merge and delete, but not correct one: a wrong severity, a vague name, or an out-of-date summary or PoC
   could only be fixed by a person in the UI. (First shipped as `update_finding`, renamed because it differed from
   `update_finding_report` by one word and the two were mixed up.)
-  - `edit_finding(reason, finding_id | finding_node_id, name?, vulnclass?, severity?, summary?, evidence?)` changes only the
-    fields that are passed. `evidence` is the finding's evidence / PoC text (`poc` is accepted as another name);
-    replacing it overwrites the text and marks the detailed report as out of date. A `reason` is required and is logged.
+  - `edit_finding(reason, finding_id | finding_node_id, name?, vulnclass?, severity?, summary?, evidence?, counterevidence?,
+    confidence_rationale?, asset_ids?, report?, evidence_version?, poe_level?, evidence_quotes?)` changes only the fields
+    that are passed, and covers every part of a finding except its status. `evidence` is the evidence / PoC text (`poc`
+    is accepted as another name); replacing it overwrites the text and marks the detailed report as out of date.
+    `counterevidence` and `confidence_rationale` are the two optional notes (an empty string clears one). `asset_ids`
+    replaces the affected assets (every id must be a real asset; an empty list means none) and keeps the node's anchors in
+    step. A `reason` is required and is logged.
+  - **It writes the long detailed report too** (`report`, full Markdown, replacing the old one), so an agent that has this
+    tool no longer needs `update_finding_report`, which is bound to Auto and the reporter only. The report goes through the
+    same rules as `update_finding_report`: `evidence_version` (from `get_finding_traffic`) is the guard, a stale one is
+    refused and the report is left alone; `poe_level` with exact `evidence_quotes` decide whether the finding reaches
+    "verified"; a report written without a version is saved but marked out of date, and the reply says so. A report
+    written in the same call as new evidence counts as current. `evidence_version`, `poe_level` and `evidence_quotes` are
+    refused without a `report`. The reply says whether the report is current, and what verification decided.
   - **An agent cannot change the triage status.** Whether a finding is confirmed, a false positive or a duplicate is a
     person's decision, made on the Findings page. A call that includes `status` is refused with an explanation (say so
     with your evidence in your report to the operator and leave the status alone; use `merge_findings` for a true
@@ -43,11 +54,12 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
     returns an error that lists what it does accept and points at `update_finding_report` for the report body.
   - **Same limits as `merge_findings` and `delete_finding`.** It works only on findings of the caller's own task (never
     inherited ones, never another task's), needs a task context (a manual chat is refused), and by default is bound to the
-    planner, Auto and the main agent, not workers. It does not write the long report: that stays with
-    `update_finding_report`, which is bound to Auto and the reporter only.
+    planner, Auto and the main agent, not workers. `update_finding_report` is unchanged and still bound to Auto and the
+    reporter.
   - The field changes are written in one transaction and mirrored onto the finding's exploration node, so `list_findings`
-    and `node_detail` show them. Limits: name 200, vulnerability class 100, summary 2,000, evidence 12,000 characters;
-    none may be blank. A change to the evidence is reported by size, not echoed back.
+    and `node_detail` show them. Limits: name 200, vulnerability class 100, summary 2,000, evidence 12,000, each note
+    4,000, report 300,000 characters, 200 assets; name, class, summary, evidence and report may not be blank. A change to
+    the evidence or a note is reported by size, not echoed back.
   - **Rename.** At startup the old `update_finding` row is removed from the Tools list; any change you had made to its
     bindings or enabled flag is carried over to `edit_finding` first.
   - Code: `server/finding_edit.go`, `db/findings_update.go`, registration in `server/orchestration.go`, the name in

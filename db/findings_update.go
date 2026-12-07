@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -26,6 +27,10 @@ const (
 	FindingSummaryMax   = 2000
 	// FindingEvidenceMax caps the evidence / PoC text (the "evidence" argument of report_finding).
 	FindingEvidenceMax = 12000
+	// FindingNoteMax caps counter-evidence and the confidence rationale (two optional notes).
+	FindingNoteMax = 4000
+	// FindingAssetsMax caps the affected assets of one finding.
+	FindingAssetsMax = 200
 )
 
 // ErrFindingUpdateInvalid wraps every refusal of a bad value; the message is safe to show.
@@ -40,6 +45,13 @@ type FindingFieldUpdate struct {
 	// Evidence is the finding's evidence / PoC text. Replacing it changes what the report was
 	// written from, so it also bumps evidence_version (the report is then shown as out of date).
 	Evidence *string
+	// Counterevidence (what was tried and did not work) and ConfidenceRationale (why the conclusion
+	// holds) are optional notes; an empty string clears them. They live on the finding row only.
+	Counterevidence     *string
+	ConfidenceRationale *string
+	// AssetIDs replaces the finding's affected assets (an empty list means none). Every id must be
+	// an existing asset. The finding's anchors on the exploration node are kept in step.
+	AssetIDs *[]int64
 }
 
 // FindingFieldChange is one field that really changed.
@@ -50,7 +62,8 @@ type FindingFieldChange struct {
 }
 
 func (u FindingFieldUpdate) empty() bool {
-	return u.Name == nil && u.VulnClass == nil && u.Severity == nil && u.Summary == nil && u.Evidence == nil
+	return u.Name == nil && u.VulnClass == nil && u.Severity == nil && u.Summary == nil && u.Evidence == nil &&
+		u.Counterevidence == nil && u.ConfidenceRationale == nil && u.AssetIDs == nil
 }
 
 func invalidUpdate(format string, args ...any) error {
@@ -61,7 +74,7 @@ func invalidUpdate(format string, args ...any) error {
 // changes lists only the fields whose value differs from the stored one, in a stable order.
 func (d *DB) UpdateFindingFields(ctx context.Context, id int64, u FindingFieldUpdate) (found bool, changes []FindingFieldChange, err error) {
 	if u.empty() {
-		return false, nil, invalidUpdate("nothing to update: provide at least one of name, vulnclass, severity, summary, evidence")
+		return false, nil, invalidUpdate("nothing to update: provide at least one of name, vulnclass, severity, summary, evidence, counterevidence, confidence_rationale, asset_ids")
 	}
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
@@ -73,9 +86,12 @@ func (d *DB) UpdateFindingFields(ctx context.Context, id int64, u FindingFieldUp
 		nodeID                         sql.NullInt64
 		curName, curClass, curSeverity string
 		curSummary, curEvidence        string
+		curCounter, curRationale       string
+		curAssetsJSON                  string
 	)
-	scanErr := tx.QueryRowContext(ctx, `SELECT node_id, COALESCE(name,''), vulnclass, severity, summary, COALESCE(evidence,'')
-		FROM findings WHERE id=$1 FOR UPDATE`, id).Scan(&nodeID, &curName, &curClass, &curSeverity, &curSummary, &curEvidence)
+	scanErr := tx.QueryRowContext(ctx, `SELECT node_id, COALESCE(name,''), vulnclass, severity, summary, COALESCE(evidence,''),
+		       COALESCE(counterevidence,''), COALESCE(confidence_rationale,''), COALESCE(asset_ids::text,'[]')
+		FROM findings WHERE id=$1 FOR UPDATE`, id).Scan(&nodeID, &curName, &curClass, &curSeverity, &curSummary, &curEvidence, &curCounter, &curRationale, &curAssetsJSON)
 	if scanErr == sql.ErrNoRows {
 		return false, nil, nil
 	}
@@ -150,6 +166,93 @@ func (d *DB) UpdateFindingFields(ctx context.Context, id int64, u FindingFieldUp
 			})
 		}
 	}
+	// The two optional notes: stored on the row only, cleared by an empty string, reported by size.
+	for _, n := range []struct {
+		col, label string
+		in         *string
+		cur        string
+	}{
+		{"counterevidence", "counterevidence", u.Counterevidence, curCounter},
+		{"confidence_rationale", "confidence_rationale", u.ConfidenceRationale, curRationale},
+	} {
+		if n.in == nil {
+			continue
+		}
+		val := strings.TrimSpace(*n.in)
+		if c := len([]rune(val)); c > FindingNoteMax {
+			return true, nil, invalidUpdate("%s is too long (%d characters, at most %d)", n.label, c, FindingNoteMax)
+		}
+		if val == n.cur {
+			continue
+		}
+		args = append(args, val)
+		sets = append(sets, fmt.Sprintf("%s=$%d", n.col, len(args)))
+		changes = append(changes, FindingFieldChange{
+			Field: n.label,
+			From:  fmt.Sprintf("%d characters", len([]rune(n.cur))),
+			To:    fmt.Sprintf("%d characters", len([]rune(val))),
+		})
+	}
+
+	// Affected assets: replace the set, after checking every id is a real asset.
+	var newAssets []int64
+	assetsChanged := false
+	if u.AssetIDs != nil {
+		seen := map[int64]bool{}
+		ids := []int64{}
+		for _, a := range *u.AssetIDs {
+			if a <= 0 {
+				return true, nil, invalidUpdate("asset_ids must be positive asset ids (got %d)", a)
+			}
+			if !seen[a] {
+				seen[a] = true
+				ids = append(ids, a)
+			}
+		}
+		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+		if len(ids) > FindingAssetsMax {
+			return true, nil, invalidUpdate("too many assets (%d, at most %d)", len(ids), FindingAssetsMax)
+		}
+		if len(ids) > 0 {
+			rows, err := tx.QueryContext(ctx, `SELECT id FROM assets WHERE id = ANY($1::bigint[])`, ids)
+			if err != nil {
+				return true, nil, err
+			}
+			found := map[int64]bool{}
+			for rows.Next() {
+				var aid int64
+				if err := rows.Scan(&aid); err != nil {
+					rows.Close()
+					return true, nil, err
+				}
+				found[aid] = true
+			}
+			rows.Close()
+			var missing []string
+			for _, a := range ids {
+				if !found[a] {
+					missing = append(missing, fmt.Sprint(a))
+				}
+			}
+			if len(missing) > 0 {
+				return true, nil, invalidUpdate("unknown asset id(s) %s: asset_ids must be ids from list_assets", strings.Join(missing, ", "))
+			}
+		}
+		var cur []int64
+		_ = json.Unmarshal([]byte(curAssetsJSON), &cur)
+		sort.Slice(cur, func(i, j int) bool { return cur[i] < cur[j] })
+		same := len(cur) == len(ids)
+		for i := 0; same && i < len(cur); i++ {
+			same = cur[i] == ids[i]
+		}
+		if !same {
+			raw, _ := json.Marshal(ids)
+			args = append(args, string(raw))
+			sets = append(sets, fmt.Sprintf("asset_ids=$%d::jsonb", len(args)))
+			newAssets, assetsChanged = ids, true
+			changes = append(changes, FindingFieldChange{Field: "asset_ids", From: fmt.Sprint(cur), To: fmt.Sprint(ids)})
+		}
+	}
 	if len(sets) == 0 {
 		return true, nil, nil // every value already matched
 	}
@@ -163,6 +266,16 @@ func (d *DB) UpdateFindingFields(ctx context.Context, id int64, u FindingFieldUp
 			raw, _ := json.Marshal(payload)
 			if _, err := tx.ExecContext(ctx, `UPDATE exploration_nodes SET payload = payload || $1::jsonb WHERE id=$2`, string(raw), nodeID.Int64); err != nil {
 				return true, nil, err
+			}
+		}
+		if assetsChanged {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM exploration_anchors WHERE node_id=$1 AND NOT (asset_id = ANY($2::bigint[]))`, nodeID.Int64, newAssets); err != nil {
+				return true, nil, err
+			}
+			if len(newAssets) > 0 {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO exploration_anchors(node_id, asset_id) SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING`, nodeID.Int64, newAssets); err != nil {
+					return true, nil, err
+				}
 			}
 		}
 		if newEvidence != nil {
