@@ -37,39 +37,32 @@ func payloadOf(t *testing.T, s *Server, nodeID int64, path ...string) string {
 	return *v
 }
 
-func TestEditFindingToolEditsFieldsAndStatusWithTheReasonAsNote(t *testing.T) {
+func TestEditFindingToolEditsFieldsAndLeavesTheStatusAlone(t *testing.T) {
 	s, f, _ := trafficEvidenceServer(t)
-	// A dismissed finding writes a lesson; lessons are global, so remove it afterwards.
-	t.Cleanup(func() {
-		_, _ = s.m.pg.Exec(`DELETE FROM rsi_lessons WHERE id IN (SELECT lesson_id FROM rsi_lesson_evidence WHERE source_kind='finding' AND source_id=$1)`, f.FindingID)
-	})
 	ctx := findingTaskContext(t, s, f.NodeID)
+	before, _ := s.m.pg.GetFinding(f.FindingID)
 
 	out := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{
 		"finding_id": f.FindingID, "severity": "critical", "name": "Reflected value is HTML-encoded",
-		"status": "false_positive", "reason": "the payload is HTML-encoded in the response; no script executes",
+		"reason": "the payload is HTML-encoded in the response; severity should reflect that it is worse elsewhere",
 	}, false)
 	var res struct {
 		Changed []struct{ Field, From, To string } `json:"changed_fields"`
-		Status  *struct{ From, To string }         `json:"status"`
+		Status  any                                `json:"status"`
 		NodeID  int64                              `json:"finding_node_id"`
 	}
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		t.Fatalf("result is not JSON: %v: %s", err, out)
 	}
-	if res.Status == nil || res.Status.To != "false_positive" || len(res.Changed) != 2 || res.NodeID != f.NodeID {
+	if len(res.Changed) != 2 || res.NodeID != f.NodeID || res.Status != nil {
 		t.Fatalf("unexpected result: %s", out)
 	}
 	row, _ := s.m.pg.GetFinding(f.FindingID)
-	if row.Severity != "critical" || row.Name != "Reflected value is HTML-encoded" || row.Status != "false_positive" {
+	if row.Severity != "critical" || row.Name != "Reflected value is HTML-encoded" {
 		t.Fatalf("finding row = %+v", row)
 	}
-	const why = "the payload is HTML-encoded in the response; no script executes"
-	if row.StatusNote != why {
-		t.Fatalf("status note = %q, want the reason", row.StatusNote)
-	}
-	if got := payloadOf(t, s, f.NodeID, "status_note"); got != why {
-		t.Fatalf("node payload status_note = %q: agents read the node", got)
+	if row.Status != before.Status || row.StatusNote != before.StatusNote {
+		t.Fatalf("edit_finding changed the status or its note: %q/%q -> %q/%q", before.Status, before.StatusNote, row.Status, row.StatusNote)
 	}
 	if got := payloadOf(t, s, f.NodeID, "severity"); got != "critical" {
 		t.Fatalf("node payload severity = %q", got)
@@ -78,6 +71,33 @@ func TestEditFindingToolEditsFieldsAndStatusWithTheReasonAsNote(t *testing.T) {
 	again := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{"finding_id": f.FindingID, "severity": "critical", "reason": "confirming the severity stays critical"}, false)
 	if !strings.Contains(again, "Nothing changed") || !strings.Contains(again, "Do not call edit_finding again") {
 		t.Fatalf("a no-op edit should say so and tell the agent to stop: %s", again)
+	}
+}
+
+// The triage status is a person's decision. Whatever value an agent passes, it is refused with an
+// explanation and nothing else in the same call is applied.
+func TestEditFindingToolRefusesToChangeTheStatus(t *testing.T) {
+	s, f, _ := trafficEvidenceServer(t)
+	ctx := findingTaskContext(t, s, f.NodeID)
+	before, _ := s.m.pg.GetFinding(f.FindingID)
+	for _, status := range []string{"false_positive", "duplicate", "confirmed", "pending", "fixed"} {
+		out := workflowCall(t, ctx, s.toolEditFinding(), map[string]any{
+			"finding_id": f.FindingID, "status": status, "severity": "low", "reason": "evidence shows this is not exploitable",
+		}, true)
+		if !strings.Contains(out, "decided by a person") || !strings.Contains(out, "merge_findings") {
+			t.Fatalf("status %q: want the explanation that a person decides: %s", status, out)
+		}
+	}
+	after, _ := s.m.pg.GetFinding(f.FindingID)
+	if after.Status != before.Status || after.Severity != before.Severity {
+		t.Fatalf("a refused call changed the finding: status %q -> %q, severity %q -> %q", before.Status, after.Status, before.Severity, after.Severity)
+	}
+	// The tool does not list status among the things it can change.
+	if desc := s.toolEditFinding().Description(); !strings.Contains(desc, "CANNOT change a finding's triage status") {
+		t.Fatalf("the description should say the status cannot be changed: %s", desc)
+	}
+	if schema, _ := json.Marshal(s.toolEditFinding().InputSchema()); strings.Contains(string(schema), `"status"`) {
+		t.Fatalf("the input schema must not offer a status field: %s", schema)
 	}
 }
 
@@ -162,9 +182,6 @@ func TestEditFindingToolRefusesBadInput(t *testing.T) {
 	if out := call(ctx, map[string]any{"finding_id": f.FindingID, "severity": "low", "reason": "  "}); !strings.Contains(out, "reason is required") {
 		t.Fatalf("no reason: %s", out)
 	}
-	if out := call(ctx, map[string]any{"finding_id": f.FindingID, "status": "fixed", "reason": "a retest passed earlier"}); !strings.Contains(out, "status must be one of") {
-		t.Fatalf("an agent must not set fixed: %s", out)
-	}
 	if out := call(ctx, map[string]any{"finding_id": f.FindingID, "severity": "urgent", "reason": "this is very important"}); !strings.Contains(out, "severity must be") {
 		t.Fatalf("bad severity: %s", out)
 	}
@@ -178,7 +195,7 @@ func TestEditFindingToolRefusesBadInput(t *testing.T) {
 	if out := call(context.Background(), map[string]any{"finding_id": f.FindingID, "severity": "low", "reason": "lowering from a manual chat"}); !strings.Contains(out, "requires a task context") {
 		t.Fatalf("no task context: %s", out)
 	}
-	if row, _ := s.m.pg.GetFinding(f.FindingID); row == nil || row.Status == "fixed" {
+	if row, _ := s.m.pg.GetFinding(f.FindingID); row == nil || row.Severity == "urgent" {
 		t.Fatalf("a refused call changed the finding: %+v", row)
 	}
 }

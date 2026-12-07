@@ -24,16 +24,17 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
 ### Added
 
 - **Agents can edit a finding: new `edit_finding` tool** (2026-12-07). Agents could register a finding, write its report,
-  bind traffic, merge and delete, but not correct one: a wrong severity, a vague name, an out-of-date summary or PoC, or
-  a finding that turned out to be a false positive could only be fixed by a person in the UI. (First shipped as
-  `update_finding`, renamed because it differed from `update_finding_report` by one word and the two were mixed up.)
-  - `edit_finding(reason, finding_id | finding_node_id, name?, vulnclass?, severity?, summary?, evidence?, status?)` changes
-    only the fields that are passed. `evidence` is the finding's evidence / PoC text (`poc` is accepted as another name);
-    replacing it overwrites the text and marks the detailed report as out of date. The status choices for an agent are the
-    four a person triages with: `pending`, `confirmed`, `false_positive`, `duplicate` (`fixed` is left to the retest
-    flow). A `reason` is required; it is logged, and when the status changes it is saved as the finding's status note, so
-    the finding shows why an agent dismissed or confirmed it (see the reason feature above). A status change goes through
-    the same path as the UI, so the status-change push, goal reopening and the lessons all still happen.
+  bind traffic, merge and delete, but not correct one: a wrong severity, a vague name, or an out-of-date summary or PoC
+  could only be fixed by a person in the UI. (First shipped as `update_finding`, renamed because it differed from
+  `update_finding_report` by one word and the two were mixed up.)
+  - `edit_finding(reason, finding_id | finding_node_id, name?, vulnclass?, severity?, summary?, evidence?)` changes only the
+    fields that are passed. `evidence` is the finding's evidence / PoC text (`poc` is accepted as another name);
+    replacing it overwrites the text and marks the detailed report as out of date. A `reason` is required and is logged.
+  - **An agent cannot change the triage status.** Whether a finding is confirmed, a false positive or a duplicate is a
+    person's decision, made on the Findings page. A call that includes `status` is refused with an explanation (say so
+    with your evidence in your report to the operator and leave the status alone; use `merge_findings` for a true
+    duplicate), and nothing else in that call is applied. The first version could set the status; that was removed
+    before it shipped in a build.
   - **Either id works.** `finding_id` is the standalone id from `list_findings`; `finding_node_id` is the exploration node
     id that `report_finding` and `update_finding_report` use. A node id passed as `finding_id` is refused with a hint that
     names the right argument, and two ids that disagree are refused rather than guessed.
