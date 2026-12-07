@@ -2,9 +2,9 @@
 
 import * as React from "react";
 
+import { GaugeIcon, RefreshCwIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { GaugeIcon, RefreshCwIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";

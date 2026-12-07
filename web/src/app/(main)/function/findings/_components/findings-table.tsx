@@ -4,7 +4,6 @@ import * as React from "react";
 
 import Link from "next/link";
 
-import { CopyButton } from "@/components/copy-button";
 import {
   ArrowUpRightIcon,
   ChevronRightIcon,
@@ -13,7 +12,9 @@ import {
   RotateCcwIcon,
   ShieldAlertIcon,
   Trash2Icon,
-} from "@/components/icons";
+} from "lucide-react";
+
+import { CopyButton } from "@/components/copy-button";
 import { Markdown } from "@/components/markdown";
 import { StatusBadge } from "@/components/status-badge";
 import {

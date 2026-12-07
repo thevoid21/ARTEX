@@ -2,8 +2,6 @@
 
 import * as React from "react";
 
-import { toast } from "sonner";
-
 import {
   Loader2Icon,
   PlugZapIcon,
@@ -14,7 +12,9 @@ import {
   StarIcon,
   Trash2Icon,
   ZapIcon,
-} from "@/components/icons";
+} from "lucide-react";
+import { toast } from "sonner";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";

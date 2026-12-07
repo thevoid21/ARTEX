@@ -2,10 +2,10 @@
 
 import * as React from "react";
 
+import { LibraryIcon, PlusIcon, SaveIcon, Settings2Icon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-editor";
-import { LibraryIcon, PlusIcon, SaveIcon, Settings2Icon, Trash2Icon } from "@/components/icons";
 import {
   AlertDialog,
   AlertDialogAction,

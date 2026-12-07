@@ -2,10 +2,10 @@
 
 import * as React from "react";
 
+import { Bot, PlusIcon, Trash2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 import { AgentEditor } from "@/components/agent-editor";
-import { Bot, PlusIcon, Trash2Icon } from "@/components/icons";
 import {
   AlertDialog,
   AlertDialogAction,

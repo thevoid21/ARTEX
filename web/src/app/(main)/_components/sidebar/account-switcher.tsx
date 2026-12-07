@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 
-import { Check, KeyRound, LogOut } from "@/components/icons";
+import { Check, KeyRound, LogOut } from "lucide-react";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,

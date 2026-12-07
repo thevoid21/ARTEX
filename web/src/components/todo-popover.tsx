@@ -2,7 +2,8 @@
 
 import * as React from "react";
 
-import { ListTodo } from "@/components/icons";
+import { ListTodo } from "lucide-react";
+
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";

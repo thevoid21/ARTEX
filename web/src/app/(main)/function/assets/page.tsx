@@ -2,11 +2,7 @@
 
 import * as React from "react";
 
-import { toast } from "sonner";
-
-import { AssetDslSearch } from "@/components/asset-dsl-search";
 import {
-  type AppIcon,
   BuildingIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -14,11 +10,15 @@ import {
   KeyRoundIcon,
   LayoutTemplateIcon,
   LinkIcon,
+  type LucideIcon,
   NetworkIcon,
   RefreshCwIcon,
   SmartphoneIcon,
   Trash2Icon,
-} from "@/components/icons";
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { AssetDslSearch } from "@/components/asset-dsl-search";
 import { ScopeTextEditor } from "@/components/scope-text-editor";
 import {
   AlertDialog,
@@ -96,7 +96,7 @@ function MethodBadge({ method }: { method: string }) {
 
 const PAGE_SIZES = [25, 50, 100, 200];
 
-const TABS: { key: string; label: string; icon: AppIcon }[] = [
+const TABS: { key: string; label: string; icon: LucideIcon }[] = [
   { key: "company", label: t("Companies"), icon: BuildingIcon },
   { key: "root_domain", label: t("Root domains"), icon: GlobeIcon },
   { key: "ip", label: "IP", icon: NetworkIcon },

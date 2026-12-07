@@ -4,8 +4,9 @@ import * as React from "react";
 
 import Link from "next/link";
 
+import { ArrowUpRightIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+
 import { FindingRetestPanel } from "@/components/finding-retest-panel";
-import { ArrowUpRightIcon, ChevronLeftIcon, ChevronRightIcon } from "@/components/icons";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

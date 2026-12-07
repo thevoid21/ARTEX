@@ -5,8 +5,9 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
+import { ArrowLeftIcon } from "lucide-react";
+
 import { AgentEditor } from "@/components/agent-editor";
-import { ArrowLeftIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 

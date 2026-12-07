@@ -3,18 +3,19 @@
 import * as React from "react";
 
 import {
-  type AppIcon,
   BuildingIcon,
   ChevronRightIcon,
   CircleDashedIcon,
   GlobeIcon,
   LayoutTemplateIcon,
   LinkIcon,
+  type LucideIcon,
   NetworkIcon,
   RefreshCwIcon,
   SearchIcon,
   SmartphoneIcon,
-} from "@/components/icons";
+} from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { t } from "@/i18n";
@@ -22,7 +23,7 @@ import type { FindingAssetKind, FindingAssetNode } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // Icons reuse the assets page's type mapping, so the same asset kind looks the same in both places.
-const KIND_ICON: Record<FindingAssetKind, AppIcon> = {
+const KIND_ICON: Record<FindingAssetKind, LucideIcon> = {
   company: BuildingIcon,
   root_domain: GlobeIcon,
   subdomain: GlobeIcon,

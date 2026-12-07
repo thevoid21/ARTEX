@@ -2,14 +2,8 @@
 
 import * as React from "react";
 
-import {
-  BarChart3Icon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  Loader2Icon,
-  SearchIcon,
-  TerminalIcon,
-} from "@/components/icons";
+import { BarChart3Icon, ChevronLeftIcon, ChevronRightIcon, Loader2Icon, SearchIcon, TerminalIcon } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";

@@ -2,7 +2,8 @@
 
 import type * as React from "react";
 
-import { BugIcon } from "@/components/icons";
+import { BugIcon } from "lucide-react";
+
 import { Card } from "@/components/ui/card";
 import { t } from "@/i18n";
 import {

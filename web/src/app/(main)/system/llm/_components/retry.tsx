@@ -11,9 +11,9 @@
 
 import * as React from "react";
 
+import { Loader2Icon, SaveIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { Loader2Icon, SaveIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

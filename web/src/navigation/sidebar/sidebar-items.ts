@@ -1,6 +1,5 @@
 import {
   Activity,
-  type AppIcon,
   Ban,
   BellRing,
   Bot,
@@ -11,6 +10,7 @@ import {
   FolderSync,
   Globe,
   LayoutDashboard,
+  type LucideIcon,
   MessageSquare,
   Network,
   Plug,
@@ -23,7 +23,8 @@ import {
   Target,
   Terminal,
   Wrench,
-} from "@/components/icons";
+} from "lucide-react";
+
 import { t } from "@/i18n";
 
 export type NavBadge = "new" | "soon";
@@ -32,7 +33,7 @@ export interface NavSubItem {
   id: string;
   title: string;
   url: string;
-  icon?: AppIcon;
+  icon?: LucideIcon;
   badge?: NavBadge;
   disabled?: boolean;
   newTab?: boolean;
@@ -41,7 +42,7 @@ export interface NavSubItem {
 interface NavItemBase {
   id: string;
   title: string;
-  icon?: AppIcon;
+  icon?: LucideIcon;
   badge?: NavBadge;
   disabled?: boolean;
   newTab?: boolean;

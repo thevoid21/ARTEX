@@ -2,8 +2,9 @@
 
 import * as React from "react";
 
+import { Loader2Icon, PlusIcon, SendIcon, XIcon } from "lucide-react";
+
 import { HttpCodeBlock } from "@/components/http-code-block";
-import { Loader2Icon, PlusIcon, SendIcon, XIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

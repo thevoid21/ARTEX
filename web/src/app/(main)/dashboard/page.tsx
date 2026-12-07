@@ -4,8 +4,6 @@ import * as React from "react";
 
 import Link from "next/link";
 
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-
 import {
   ActivityIcon,
   ArrowUpRightIcon,
@@ -15,7 +13,9 @@ import {
   ShieldCheckIcon,
   TargetIcon,
   ZapIcon,
-} from "@/components/icons";
+} from "lucide-react";
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+
 import { StatusBadge } from "@/components/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";

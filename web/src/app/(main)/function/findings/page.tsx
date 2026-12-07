@@ -4,11 +4,6 @@ import * as React from "react";
 
 import Link from "next/link";
 
-import { toast } from "sonner";
-
-import { FindingRetestDialog } from "@/components/finding-retest-dialog";
-import { FindingStatsPanel } from "@/components/finding-stats-panel";
-import { useFindingStatusNotePrompt } from "@/components/finding-status-note-dialog";
 import {
   ArrowUpRightIcon,
   BugIcon,
@@ -21,7 +16,12 @@ import {
   SearchIcon,
   ShieldAlertIcon,
   TriangleAlertIcon,
-} from "@/components/icons";
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { FindingRetestDialog } from "@/components/finding-retest-dialog";
+import { FindingStatsPanel } from "@/components/finding-stats-panel";
+import { useFindingStatusNotePrompt } from "@/components/finding-status-note-dialog";
 import { MultiSelectFilter, type MultiSelectOption } from "@/components/multi-select-filter";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";

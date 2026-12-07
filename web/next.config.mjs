@@ -15,8 +15,6 @@ const nextConfig = {
   // In dev, allow any IPv4 origin to access /_next/* and HMR (unaffected by LAN IP changes).
   // Note: Next forbids a bare "*" for security; use segmented wildcards — "*.*.*.*" matches any IPv4.
   allowedDevOrigins: ["*.*.*.*"],
-  // Import only the Phosphor icons that are used (the package has about 1,500 icons and the adapter in src/components/icons.tsx imports 129).
-  experimental: { optimizePackageImports: ["@phosphor-icons/react"] },
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",
   },

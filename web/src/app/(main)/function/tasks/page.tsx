@@ -16,9 +16,6 @@ import {
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { toast } from "sonner";
-
-import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-editor";
 import {
   ArchiveIcon,
   ArrowDownIcon,
@@ -45,7 +42,10 @@ import {
   TrashIcon,
   Undo2Icon,
   XIcon,
-} from "@/components/icons";
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { AssetInterceptRulesEditor } from "@/components/asset-intercept-rules-editor";
 import { StatusBadge } from "@/components/status-badge";
 import { TablePagination } from "@/components/table-pagination";
 import { TaskLLMProfileChain } from "@/components/task-llm-profile-chain";

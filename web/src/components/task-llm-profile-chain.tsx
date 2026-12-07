@@ -2,7 +2,8 @@
 
 import * as React from "react";
 
-import { ArrowDownIcon, ArrowUpIcon, XIcon } from "@/components/icons";
+import { ArrowDownIcon, ArrowUpIcon, XIcon } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {

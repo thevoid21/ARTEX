@@ -2,9 +2,6 @@
 
 import * as React from "react";
 
-import { toast } from "sonner";
-
-import { HttpCodeBlock } from "@/components/http-code-block";
 import {
   ArrowDownWideNarrowIcon,
   ArrowUpNarrowWideIcon,
@@ -20,7 +17,10 @@ import {
   Trash2Icon,
   UploadIcon,
   XIcon,
-} from "@/components/icons";
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { HttpCodeBlock } from "@/components/http-code-block";
 import { LinkTrafficDialog } from "@/components/link-traffic-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {

@@ -2,7 +2,8 @@
 
 import * as React from "react";
 
-import { SearchIcon } from "@/components/icons";
+import { SearchIcon } from "lucide-react";
+
 import { Input } from "@/components/ui/input";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";

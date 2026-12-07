@@ -2,9 +2,6 @@
 
 import * as React from "react";
 
-import { toast } from "sonner";
-
-import { ApprovalExecutionFocus, useApprovalFocus, useApprovalHistory } from "@/components/approval-execution-focus";
 import {
   ArrowUpIcon,
   Bot,
@@ -22,7 +19,10 @@ import {
   Trash2Icon,
   XIcon,
   ZapIcon,
-} from "@/components/icons";
+} from "lucide-react";
+import { toast } from "sonner";
+
+import { ApprovalExecutionFocus, useApprovalFocus, useApprovalHistory } from "@/components/approval-execution-focus";
 import { MentionTextarea } from "@/components/mention-textarea";
 import { SideQuestionButton, SideQuestionWorkspace } from "@/components/side-question-workspace";
 import { TodoPopover } from "@/components/todo-popover";

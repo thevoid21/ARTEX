@@ -2,9 +2,9 @@
 
 import * as React from "react";
 
+import { CheckIcon, CopyIcon, FileTextIcon } from "lucide-react";
 import { toast } from "sonner";
 
-import { CheckIcon, CopyIcon, FileTextIcon } from "@/components/icons";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";

@@ -12,7 +12,8 @@ import {
   SearchIcon,
   Trash2Icon,
   XIcon,
-} from "@/components/icons";
+} from "lucide-react";
+
 import {
   AlertDialog,
   AlertDialogAction,

@@ -42,25 +42,6 @@ Changes made in this fork (`thevoid21/ARTEX`) on top of the upstream project
   - Code: `server/finding_update.go`, `db/findings_update.go`, registration in `server/orchestration.go`, the name in
     `intercept/target_extract.go`. Tests: `server/finding_update_test.go`, `db/findings_update_test.go`.
 
-- **New icon set (Phosphor duotone) and the Linked loop logo** (2026-12-07). Every interface icon is now Phosphor in its
-  two-tone "duotone" weight, replacing Lucide (about 130 icons in 91 files, including the sidebar, tables, menus,
-  dialogs and status marks), and the logo is a simplified, interlocked version of the infinity loop: two rings with a
-  teal dot, where each ring passes over the other once.
-  - **One file controls the icons.** `web/src/components/icons.tsx` re-exports each icon under the name the code already
-    used (`Bug`, `BugIcon`, `ChevronDown`, and so on), mapped to a Phosphor icon. Files only changed their import line,
-    so changing the set, or a single icon, is an edit to that file. The default size stays 24 (a `size-*` class still
-    wins), colour follows the text colour, a `strokeWidth` prop is accepted and ignored, and the active-task star uses
-    the filled weight. `LucideIcon` is now `AppIcon`.
-  - **Graph view.** The seven small glyphs inside the coverage graph nodes were hand-copied Lucide paths; they now use
-    Phosphor bold paths (inlined, since the graph draws them as image data).
-  - **Dependencies.** Added `@phosphor-icons/react` 2.1.10 (pinned) and removed `lucide-react`; `next.config.mjs` lists
-    the package in `optimizePackageImports`. `components.json` still says `iconLibrary: "lucide"`, so a component added
-    with the shadcn CLI will import `lucide-react`; change that import to `@/components/icons` after adding one.
-  - **Logo files.** `web/public/logo.svg`, `logo.png` and `logo.webp` are the light rounded tile used in the sidebar, the
-    README and elsewhere; `logo-white.svg` (white and light-purple rings plus an ARTEX wordmark drawn as paths) is used on
-    the login and setup panels, replacing the old colour-inverting trick. The browser tab icons `src/app/icon.png` and
-    `favicon.ico` (16, 32 and 48 px) are rendered from the same mark.
-
 - **Findings page: slimmer filter bar, filters no longer tied to columns** (2026-12-04). The count panel now does the
   severity and status filtering (press a tile), so the toolbar keeps only what it cannot: Search, the **All tasks**
   filter and the **By severity** sort, which are always on screen. The severity buttons and the Status, Verification and
